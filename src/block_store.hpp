@@ -39,7 +39,6 @@ public:
 
 std::string Checksum(std::string_view data);
 
-// Пока память и диск растут без ограничений, LRU добавим к КТ-2.
 class BlockStore final {
 public:
     BlockStore(std::string data_dir, userver::engine::TaskProcessor& fs_task_processor);
