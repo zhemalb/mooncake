@@ -10,7 +10,7 @@
 
 ## Сокращённый запуск
 
-### Требования
+### Требования для macOS
 
 - macOS на Apple Silicon (проверено на arm64)
 - Homebrew
@@ -45,6 +45,36 @@ bash scripts/build_kt2_macos.sh
 
 ```bash
 scripts/check_node.sh
+```
+
+### Ubuntu 24.04 ARM64
+
+Сборку Release проверили на Ubuntu 24.04 ARM64 с системным **Boost 1.83.0**.
+Установите остальные зависимости из [списка userver v3.2 для Ubuntu 24.04](https://github.com/userver-framework/userver/blob/v3.2/scripts/docs/en/deps/ubuntu-24.04.md).
+Для Mooncake дополнительно проверьте наличие всех компонентов Boost 1.83:
+
+```bash
+sudo apt-get update
+sudo apt-get install libboost1.83-dev libboost-atomic1.83-dev \
+  libboost-program-options1.83-dev libboost-filesystem1.83-dev \
+  libboost-regex1.83-dev libboost-locale1.83-dev libboost-iostreams1.83-dev \
+  libboost-context1.83-dev libboost-coroutine1.83-dev libboost-stacktrace1.83-dev
+```
+
+На Linux CMake требует системный Boost 1.83.0. Автоматическая загрузка Boost
+1.89 для Linux отключена. После смены версии Boost настройте сборку в новом
+каталоге. В примере `build` — чистый каталог.
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target cache_node block_store_test
+./build/block_store_test
+python3 -B -m unittest discover -s tests -p 'test_kt2_*.py' -v
+
+set -o pipefail
+kt2_diagnostics="$(mktemp -d)"
+python3 -B scripts/benchmark_prefix.py --node-logs "$kt2_diagnostics/nodes" \
+  --out "$kt2_diagnostics/results" 2>&1 | tee "$kt2_diagnostics/driver.log"
 ```
 
 ### Проверка трассы
