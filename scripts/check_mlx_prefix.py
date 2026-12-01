@@ -65,6 +65,8 @@ def resolve_model(model: str, revision: str | None, offline: bool) -> tuple[Path
 
 def check_offsets(cache: list, expected: int) -> list[int]:
     offsets = [int(layer.offset) for layer in cache if getattr(layer, "offset", None) is not None]
+    if not offsets:
+        raise RuntimeError("Cannot verify the prefix length: KV cache exposes no layer offsets")
     if any(offset != expected for offset in offsets):
         raise RuntimeError(f"KV cache offsets {offsets} do not match {expected} prefix tokens")
     return offsets
@@ -173,6 +175,8 @@ def verify_on_b(node_b: str, model_path: Path, manifest: Prefix) -> dict:
 
     _, warm_peer_bytes = receive_cache(node_b, manifest, "ram")
     suffix_without_cache = next_token_id(engine, suffix_ids)
+    if suffix_without_cache == baseline:
+        raise RuntimeError(f"Negative control predicted the same next token {baseline} without the prefix cache")
     return {
         "prompt": PROMPT,
         "producer_pid": manifest.producer_pid,

@@ -5,6 +5,7 @@ import argparse
 import collections
 import hashlib
 import json
+import math
 import pathlib
 import platform
 import statistics
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import time
 
+from kt2_artifacts import publish_outputs, source_revision
 from kt2_nodes import CHECKSUM_HEADER, ROOT, node, paced_link, request
 
 
@@ -124,13 +126,72 @@ def format_ms(values):
     return f"{statistics.median(values):.1f} [{min(values):.1f}, {max(values):.1f}]"
 
 
-def summarize(raw):
+def measurement_groups(raw, config_path):
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    repeats = config["repeats"]
+    rates = config["rates_mib_s"]
+    scenarios = config["scenarios"]
+    if type(repeats) is not int or repeats < 1:
+        raise ValueError(f"{config_path}: repeats must be a positive integer")
+    if not rates or any(type(rate) not in (int, float) or not 1 <= rate <= 1000 for rate in rates):
+        raise ValueError(f"{config_path}: rates must be between 1 and 1000 MiB/s")
+    if not scenarios or any(scenario not in SCENARIOS for scenario in scenarios):
+        raise ValueError(f"{config_path}: unknown or missing scenarios")
+    if len(set(rates)) != len(rates) or len(set(scenarios)) != len(scenarios):
+        raise ValueError(f"{config_path}: duplicate rates or scenarios")
+    block_count = config["blocks"]
+    block_bytes = config["block_bytes"]
+    prefetch_count = config["prefetch_blocks"]
+    recompute_ms = config["model_recompute_ms"]
+    if (type(block_count) is not int or block_count < 1 or type(block_bytes) is not int or block_bytes < 1
+            or type(prefetch_count) is not int or not 0 <= prefetch_count <= block_count):
+        raise ValueError(f"{config_path}: invalid block or prefetch size")
+    if type(recompute_ms) not in (int, float) or not math.isfinite(recompute_ms) or recompute_ms <= 0:
+        raise ValueError(f"{config_path}: invalid modeled recompute time")
+    prefix_bytes = block_count * block_bytes
+
+    pending = {
+        (scenario, rate, mode, repeat)
+        for scenario in scenarios
+        for rate in rates
+        for mode in (("remote", "recompute") if scenario == "ram" else ("remote",))
+        for repeat in range(1, repeats + 1)
+    }
     grouped = collections.defaultdict(list)
-    for line in raw.read_text(encoding="utf-8").splitlines():
+    for line_no, line in enumerate(raw.read_text(encoding="utf-8").splitlines(), 1):
         row = json.loads(line)
-        grouped[row["scenario"], row["rate_mib_s"], row["mode"]].append(row)
-    if not grouped:
-        raise ValueError(f"No measurements in {raw}")
+        scenario, rate, mode = group = row["scenario"], row["rate_mib_s"], row["mode"]
+        repeat = row["repeat"]
+        identity = (*group, repeat)
+        if type(row["rate_mib_s"]) not in (int, float) or type(repeat) is not int or identity not in pending:
+            raise ValueError(f"{raw}:{line_no}: unexpected or duplicate measurement {identity}")
+        pending.remove(identity)
+        for field in ("elapsed_ms", "ideal_ms", "prefetch_ms"):
+            value = row[field]
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{raw}:{line_no}: invalid {field}")
+        total_bytes = prefix_bytes if mode == "remote" else 0
+        advance_bytes = prefetch_count * block_bytes if scenario == "prefetched" else 0
+        request_bytes = total_bytes - advance_bytes
+        ideal_ms = request_bytes / (rate * MIB) * 1000 if mode == "remote" else recompute_ms
+        for field, expected_bytes in {
+            "request_peer_bytes": request_bytes,
+            "prefetch_peer_bytes": advance_bytes,
+            "total_peer_bytes": total_bytes,
+        }.items():
+            if type(row[field]) is not int or row[field] != expected_bytes:
+                raise ValueError(f"{raw}:{line_no}: {field} disagrees with the configuration")
+        if not math.isclose(row["ideal_ms"], ideal_ms, rel_tol=1e-9):
+            raise ValueError(f"{raw}:{line_no}: ideal_ms disagrees with the configuration")
+        grouped[group].append(row)
+    if pending:
+        example = min(pending)
+        raise ValueError(f"{raw}: incomplete series, missing {len(pending)} measurement(s), including {example}")
+    return grouped
+
+
+def summarize(raw, config_path):
+    grouped = measurement_groups(raw, config_path)
     lines = [
         "| Сценарий | МиБ/с | Расчёт, мс | Получение, мс | Сверх расчёта, мс | Пересчёт, мс | Быстрее в запросе | A → B, байт | До запроса, байт | До запроса, мс |",
         "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|",
@@ -165,10 +226,11 @@ def metadata(args, binary):
         hardware = json.loads(output)["SPHardwareDataType"][0]
         hw = {key: hardware[key] for key in ("machine_name", "chip_type", "physical_memory", "number_processors")
               if key in hardware}
-    build = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    revision, revision_source = source_revision(ROOT)
     return {
         "host": hw, "platform": platform.platform(), "python": platform.python_version(),
-        "git_head_at_run": build, "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        "git_head_at_run": revision, "revision_source": revision_source,
+        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
         "userver": "v3.2", "blocks": BLOCKS, "tokens_per_block": 512, "block_bytes": BLOCK_BYTES,
         "prefetch_blocks": PREFETCH_BLOCKS, "rates_mib_s": args.rates, "repeats": args.repeats,
         "scenarios": args.scenarios, "model_recompute_ms": RECOMPUTE_SECONDS * 1000,
@@ -184,12 +246,20 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
     parser.add_argument("--summarize", type=pathlib.Path, metavar="JSONL")
+    parser.add_argument("--summary-config", type=pathlib.Path, metavar="CONFIG",
+                        help="configuration for --summarize (defaults to config.json beside the JSONL)")
     parser.add_argument("--mlx-python", type=pathlib.Path, metavar="PYTHON")
     parser.add_argument("--mlx-model")
     args = parser.parse_args()
     if args.summarize:
-        print(summarize(args.summarize), end="")
+        config_path = args.summary_config or args.summarize.with_name("config.json")
+        try:
+            print(summarize(args.summarize, config_path), end="")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            parser.error(str(error))
         return
+    if args.summary_config:
+        parser.error("--summary-config requires --summarize")
     binary = args.binary.resolve(strict=True)
     if bool(args.mlx_python) != bool(args.mlx_model):
         parser.error("--mlx-python and --mlx-model must be specified together")
@@ -197,35 +267,35 @@ def main():
         parser.error("--repeats must be positive and --rates must be between 1 and 1000 MiB/s")
     if len(set(args.rates)) != len(args.rates) or len(set(args.scenarios)) != len(args.scenarios):
         parser.error("rates and scenarios must be distinct")
-    args.out.mkdir(parents=True, exist_ok=True)
     names = ("mlx.json",) if args.mlx_python else ("config.json", "measurements.jsonl", "summary.md")
-    if any((args.out / name).exists() for name in names):
-        parser.error("output already exists, choose another --out directory")
-    with tempfile.TemporaryDirectory(prefix="mooncake-kt2-") as directory:
-        folder = pathlib.Path(directory)
-        if args.mlx_python:
-            with node(binary, folder / "mlx-a") as a, node(binary, folder / "mlx-b", peers=(a,)) as b:
-                result = subprocess.run(
-                    [args.mlx_python.absolute(), ROOT / "scripts/check_mlx_prefix.py",
-                     "--node-a", a, "--node-b", b, "--model", args.mlx_model],
-                    check=True, stdout=subprocess.PIPE, text=True,
-                )
-                formatted = json.dumps(json.loads(result.stdout), ensure_ascii=False, indent=2) + "\n"
-                (args.out / "mlx.json").write_text(formatted, encoding="utf-8")
-                print(formatted, end="")
-        else:
-            with tempfile.TemporaryDirectory(prefix=".staging-", dir=args.out) as staging_dir:
-                staging = pathlib.Path(staging_dir)
-                config = json.dumps(metadata(args, binary), indent=2) + "\n"
-                (staging / "config.json").write_text(config, encoding="utf-8")
-                raw = staging / "measurements.jsonl"
-                with raw.open("w", encoding="utf-8") as sink:
-                    run_series(binary, args, folder, sink)
-                report = summarize(raw)
-                (staging / "summary.md").write_text(report, encoding="utf-8")
-                for name in names:
-                    (staging / name).replace(args.out / name)
-            print("\n" + report)
+    try:
+        with publish_outputs(args.out, names) as staging, tempfile.TemporaryDirectory(prefix="mooncake-kt2-") as directory:
+            report = run(args, binary, staging, pathlib.Path(directory))
+    except FileExistsError as error:
+        parser.error(str(error))
+    print(report, end="")
+
+
+def run(args, binary, staging, folder):
+    if args.mlx_python:
+        with node(binary, folder / "mlx-a") as a, node(binary, folder / "mlx-b", peers=(a,)) as b:
+            result = subprocess.run(
+                [args.mlx_python.absolute(), ROOT / "scripts/check_mlx_prefix.py",
+                 "--node-a", a, "--node-b", b, "--model", args.mlx_model],
+                check=True, stdout=subprocess.PIPE, text=True,
+            )
+        formatted = json.dumps(json.loads(result.stdout), ensure_ascii=False, indent=2) + "\n"
+        (staging / "mlx.json").write_text(formatted, encoding="utf-8")
+        return formatted
+
+    config_path = staging / "config.json"
+    config_path.write_text(json.dumps(metadata(args, binary), indent=2) + "\n", encoding="utf-8")
+    raw = staging / "measurements.jsonl"
+    with raw.open("w", encoding="utf-8") as sink:
+        run_series(binary, args, folder, sink)
+    report = summarize(raw, config_path)
+    (staging / "summary.md").write_text(report, encoding="utf-8")
+    return "\n" + report
 
 
 if __name__ == "__main__":

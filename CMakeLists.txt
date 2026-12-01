@@ -18,6 +18,10 @@ FetchContent_Declare(userver
 FetchContent_MakeAvailable(userver)
 userver_setup_environment()
 
+if(NOT TARGET Boost::filesystem)
+  find_package(Boost CONFIG REQUIRED COMPONENTS filesystem)
+endif()
+
 add_library(mooncake_objs OBJECT
   src/block_store.cpp
   src/block_handler.cpp)

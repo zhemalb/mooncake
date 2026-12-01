@@ -61,8 +61,10 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 
 ## Опыт КТ2
 
-На macOS с Apple Silicon можно собрать обе цели из чистого клона через
-`bash scripts/build_kt2_macos.sh`. Нужны Command Line Tools, CMake, Ninja,
+На macOS с Apple Silicon можно собрать обе цели из Git-клона или распакованного
+ZIP через `bash scripts/build_kt2_macos.sh`. ZIP хранит исходный SHA в
+`.archive-revision`, поэтому для самого замера каталог `.git` не нужен.
+Для сборки нужны Command Line Tools, CMake, Ninja,
 Homebrew, OpenSSL 3, ICU, Python 3.14 и clang-format. Скрипт явно задаёт пути
 к ICU, OpenSSL и zlib из macOS SDK. Недостающие зависимости, для которых
 userver поддерживает скачивание, CMake загрузит в `build/`.
@@ -77,11 +79,18 @@ ls "$kt2_results"
 
 Скрипт сам запускает два узла на свободных локальных портах. Он пишет
 `config.json`, `measurements.jsonl` и `summary.md` в указанный каталог.
+У каждой серии свой каталог. Повторный запуск в этот же каталог будет отклонён.
+Агрегатор проверяет, что в JSONL присутствуют все сценарии, скорости и повторы
+из соседнего `config.json`, а объём и расчётное время соответствуют настройкам.
 Чтобы пересобрать таблицу из результатов сдачи:
 
 ```bash
 python3 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/measurements.jsonl
 ```
+
+Для отдельного конфига используйте `--summary-config`. Проверки упаковки,
+агрегации и записи результатов запускаются командой
+`python3 -m unittest discover -s tests -p test_kt2_tools.py`.
 
 Проверка с реальным KV-кэшем запускается отдельно на Apple Silicon с доступом
 к Metal. При первом запуске она скачивает закреплённую ревизию модели.
