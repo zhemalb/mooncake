@@ -28,11 +28,7 @@ brew install cmake ninja boost fmt yaml-cpp libev c-ares cctz openssl@3 curl ngh
   icu4c zlib re2 cryptopp abseil googletest google-benchmark clang-format pkgconf python@3.14
 ```
 
-Чтобы собрать проект, нужно отвязать `openssl@4`, с ним userver не собирается:
-
-```bash
-brew unlink openssl@4
-```
+Конфигурация сборки ниже выбирает OpenSSL 3 через `OPENSSL_ROOT_DIR`.
 
 ### Сборка
 
