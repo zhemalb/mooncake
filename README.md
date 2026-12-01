@@ -63,6 +63,44 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 
 Что должно получиться, описано в [КТ-1](nis/checkpoints/01.md#технические-проверки).
 
+## Опыт КТ2
+
+На macOS с Apple Silicon можно собрать обе цели из чистого клона через
+`bash scripts/build_kt2_macos.sh`. Нужны Command Line Tools, CMake, Ninja,
+Homebrew, OpenSSL 3, ICU, Python 3.14 и clang-format. Скрипт явно задаёт пути
+к ICU, OpenSSL и zlib из macOS SDK. Недостающие зависимости, для которых
+userver поддерживает скачивание, CMake загрузит в `build/`.
+
+```bash
+bash scripts/build_kt2_macos.sh
+./build/block_store_test
+kt2_results="$(mktemp -d)"
+python3 scripts/benchmark_prefix.py --out "$kt2_results"
+ls "$kt2_results"
+```
+
+Скрипт сам запускает два узла на свободных локальных портах. Он пишет
+`config.json`, `measurements.jsonl` и `summary.md` в указанный каталог.
+Чтобы пересобрать таблицу из результатов сдачи:
+
+```bash
+python3 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/measurements.jsonl
+```
+
+Проверка с реальным KV-кэшем запускается отдельно на Apple Silicon с доступом
+к Metal. При первом запуске она скачивает закреплённую ревизию модели.
+
+```bash
+python3 -m venv .cache/kt2-mlx
+.cache/kt2-mlx/bin/python -m pip install 'mlx-lm==0.32.2' 'mlx==0.32.5'
+HF_HOME="$PWD/.cache/huggingface" python3 scripts/benchmark_prefix.py \
+  --mlx-python .cache/kt2-mlx/bin/python \
+  --mlx-model mlx-community/SmolLM-135M-Instruct-4bit \
+  --out "$(mktemp -d)"
+```
+
+Результаты и запись демонстрации собраны в [листе КТ2](nis/checkpoints/02.md).
+
 ## Навигация
 
 - [Описание проекта](nis/project.md)
@@ -79,3 +117,4 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 - [Тесты](tests/)
 - [Данные](scripts/fetch_trace.sh)
 - [Результаты проверок КТ-1](artifacts/checkpoints/01/)
+- [Измерения КТ2](artifacts/checkpoints/02/)
