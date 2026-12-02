@@ -97,7 +97,7 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 На Mac с Apple Silicon обе цели собираются из Git-клона и из распакованного ZIP. В обоих
 случаях запустите `bash scripts/build_kt2_macos.sh`. В ZIP исходный SHA записан в
 `.archive-revision`, этого достаточно для замера без `.git`. Основную серию запускали на
-Python 3.13.7. Для короткого прогона на видео использовали Python 3.13.6.
+Python 3.13.7. Для прогона на видео использовали Python 3.15.0.
 
 ```bash
 ./build/block_store_test
