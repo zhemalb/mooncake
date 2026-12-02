@@ -12,12 +12,13 @@
 
 ### Требования
 
-- macOS
+- macOS на Apple Silicon (проверено на arm64)
 - Homebrew
-- Apple Clang 17
+- Xcode Command Line Tools (Apple Clang 17)
 - CMake 3.24+
 - Ninja
-- Python 3.14
+- Python 3.14 для сборки userver
+- Python 3.13 для замеров, тестов и демонстрации
 - OpenSSL 3
 - curl
 
@@ -25,25 +26,17 @@
 
 ```bash
 brew install cmake ninja boost fmt yaml-cpp libev c-ares cctz openssl@3 curl nghttp2 \
-  icu4c zlib re2 cryptopp abseil googletest google-benchmark clang-format pkgconf python@3.14
-```
-
-Чтобы собрать проект, нужно отвязать `openssl@4`, с ним userver не собирается:
-
-```bash
-brew unlink openssl@4
+  icu4c re2 cryptopp abseil googletest google-benchmark clang-format pkgconf python@3.13 python@3.14
 ```
 
 ### Сборка
 
-Сборка занимает пару минут, userver подтянет CMake.
+Скрипт настраивает и собирает `cache_node` и `block_store_test`. ICU и
+OpenSSL 3 берутся из Homebrew, zlib — из macOS SDK. Недостающие зависимости,
+для которых userver поддерживает скачивание, CMake загрузит в `build/`.
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSERVER_FEATURE_CCACHE=OFF \
-  -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
-  -DUSERVER_PYTHON_PATH="$(brew --prefix python@3.14)/bin/python3.14" \
-  -DCMAKE_EXE_LINKER_FLAGS="-L$(brew --prefix icu4c)/lib" \
-  -DCMAKE_PREFIX_PATH="$(brew --prefix curl);$(brew --prefix icu4c);$(brew --prefix zlib)"
+bash scripts/build_kt2_macos.sh
 ```
 
 ### Тесты
@@ -63,6 +56,80 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 
 Что должно получиться, описано в [КТ-1](nis/checkpoints/01.md#технические-проверки).
 
+## Опыт КТ2
+
+На macOS с Apple Silicon можно собрать обе цели из Git-клона или распакованного
+ZIP через `bash scripts/build_kt2_macos.sh`. ZIP хранит исходный SHA в
+`.archive-revision`, поэтому для самого замера каталог `.git` не нужен.
+В исходной серии использовали Python 3.13.7, в коротком прогоне для видео —
+Python 3.13.6.
+
+```bash
+./build/block_store_test
+kt2_results="$(mktemp -d)"
+python3.13 scripts/benchmark_prefix.py --out "$kt2_results"
+ls "$kt2_results"
+```
+
+Скрипт сам запускает два узла на свободных локальных портах. Он пишет
+`config.json`, `measurements.jsonl` и `summary.md` в указанный каталог.
+У каждой серии свой каталог. Повторный запуск в этот же каталог будет отклонён.
+Агрегатор проверяет, что в JSONL присутствуют все сценарии, скорости и повторы
+из соседнего `config.json`, а объём и расчётное время соответствуют настройкам.
+Чтобы пересобрать таблицу из результатов сдачи:
+
+```bash
+python3.13 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/review-run/measurements.jsonl
+```
+
+Для отдельного конфига используйте `--summary-config`.
+
+Калибровку ограничителя на локальной HTTP-заглушке и журнал проверок можно
+сохранить в том же каталоге новой серии `$kt2_results`.
+
+```bash
+python3.13 -B scripts/check_kt2_pacer.py --repeats 3 > "$kt2_results/calibration.json"
+{
+  python3.13 -B -m unittest discover -s tests -p 'test_kt2_*.py' -v &&
+    bash scripts/check_node.sh
+} > "$kt2_results/checks.txt" 2>&1
+```
+
+Проверка с реальным KV-кэшем запускается отдельно на Apple Silicon с доступом
+к Metal. При первом запуске она скачивает закреплённую ревизию модели.
+
+```bash
+python3.13 -m venv .cache/kt2-mlx
+.cache/kt2-mlx/bin/python -m pip install 'mlx-lm==0.32.2' 'mlx==0.32.5'
+HF_HOME="$PWD/.cache/huggingface" python3.13 scripts/benchmark_prefix.py \
+  --mlx-python .cache/kt2-mlx/bin/python \
+  --mlx-model mlx-community/SmolLM-135M-Instruct-4bit \
+  --mlx-rate 10 \
+  --out "$(mktemp -d)"
+```
+
+### Запись демонстрации
+
+MP4 показывает команду и вывод реального запуска. Скрипт захватывает stdout
+и stderr, отрисовывает их в кадры и сокращает паузы между строками. Для
+записи нужны `ffmpeg` и Pillow. Следующая команда сохраняет отдельный короткий
+прогон RAM и прогретого случая с одним повтором на скорость. Если каталог
+`tmp/kt2-demo-run` или одноимённый MP4 уже занят, выберите другое имя в
+`demo_out`.
+
+```bash
+brew install ffmpeg
+python3.13 -m venv .cache/kt2-demo
+.cache/kt2-demo/bin/python -m pip install Pillow
+mkdir -p tmp
+demo_out=tmp/kt2-demo-run
+test ! -e "${demo_out}.mp4" &&
+  .cache/kt2-demo/bin/python scripts/record_kt2_demo.py --output "${demo_out}.mp4" -- \
+    python3.13 -B scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$demo_out"
+```
+
+Результаты и запись демонстрации собраны в [листе КТ2](nis/checkpoints/02.md).
+
 ## Навигация
 
 - [Описание проекта](nis/project.md)
@@ -79,3 +146,4 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 - [Тесты](tests/)
 - [Данные](scripts/fetch_trace.sh)
 - [Результаты проверок КТ-1](artifacts/checkpoints/01/)
+- [Сдаваемые измерения КТ2](artifacts/checkpoints/02/review-run/)
