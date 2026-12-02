@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from benchmark_prefix import summarize
+from benchmark_prefix import partial_recompute_seconds, summarize
 from kt2_artifacts import publish_outputs, source_revision
 
 
@@ -64,6 +64,37 @@ class SummaryTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, field + " disagrees with"):
                         summarize(data / "measurements.jsonl", config)
 
+    def test_prefetched_summary_uses_matched_control_and_paired_total(self):
+        data = ROOT / "artifacts/checkpoints/02"
+        config_data = json.loads((data / "config.json").read_text())
+        residual_ms = partial_recompute_seconds(16, 8, 512) * 1000
+        self.assertAlmostEqual(residual_ms, 246.685, places=3)
+        config_data.update(
+            schema_version=2, rates_mib_s=[10], scenarios=["prefetched"], model_recompute_prefetched_ms=residual_ms,
+        )
+        rows = [json.loads(line) for line in (data / "measurements.jsonl").read_text().splitlines()]
+        remote = [row for row in rows if row["scenario"] == "prefetched" and row["rate_mib_s"] == 10]
+        for row in remote:
+            row.update(recomputed_blocks=0, proxy_request_body_ms=201.0, proxy_prefetch_body_ms=201.0)
+        recompute = [
+            dict(row, mode="recompute", elapsed_ms=250.0 + index, request_peer_bytes=0,
+                 ideal_ms=residual_ms, total_peer_bytes=row["prefetch_peer_bytes"],
+                 recomputed_blocks=8, proxy_request_body_ms=0.0)
+            for index, row in enumerate(remote)
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            folder = pathlib.Path(directory)
+            config = folder / "config.json"
+            samples = folder / "samples.jsonl"
+            config.write_text(json.dumps(config_data))
+            samples.write_text("".join(json.dumps(row) + "\n" for row in remote))
+            with self.assertRaisesRegex(ValueError, "incomplete series"):
+                summarize(samples, config)
+            samples.write_text("".join(json.dumps(row) + "\n" for row in remote + recompute))
+            table = summarize(samples, config)
+            self.assertIn("| 251.0 [250.0, 252.0] | пересчёт |", table)
+            self.assertIn("| 246.7 | 498.3 [490.8, 503.1] |", table)
+
 
 class ArchiveRevisionTest(unittest.TestCase):
     def test_archive_ignores_enclosing_repository(self):
@@ -72,7 +103,7 @@ class ArchiveRevisionTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q", parent], check=True)
             subprocess.run(
                 ["git", "-C", parent, "-c", "user.name=KT2 Test", "-c", "user.email=kt2@example.invalid",
-                 "commit", "-q", "--allow-empty", "-m", "Unrelated revision"],
+                 "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Unrelated revision"],
                 check=True,
             )
             unpacked = parent / "unpacked"

@@ -81,7 +81,7 @@ def node(binary, folder, peers=()):
 @contextlib.contextmanager
 def paced_link(upstream, bytes_per_second):
     upstream_host, _, upstream_port = upstream.removeprefix("http://").partition(":")
-    stats = {"requests": 0, "bytes": 0, "sources": {}}
+    stats = {"requests": 0, "bytes": 0, "sources": {}, "payload_elapsed_ms": 0.0}
     lock = threading.Lock()
 
     class Link(http.server.BaseHTTPRequestHandler):
@@ -121,6 +121,7 @@ def paced_link(upstream, bytes_per_second):
                             with lock:
                                 stats["requests"] += 1
                                 stats["bytes"] += sent
+                                stats["payload_elapsed_ms"] += (time.monotonic() - started) * 1000
                                 source = reply.getheader("X-Block-Source", "unknown")
                                 stats["sources"][source] = stats["sources"].get(source, 0) + 1
                     self.wfile.write(chunk)
