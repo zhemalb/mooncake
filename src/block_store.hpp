@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <list>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -7,6 +9,7 @@
 #include <unordered_map>
 
 #include <userver/components/component_base.hpp>
+#include <userver/concurrent/mutex_set.hpp>
 #include <userver/concurrent/variable.hpp>
 #include <userver/engine/shared_mutex.hpp>
 #include <userver/engine/task/task_processor_fwd.hpp>
@@ -39,10 +42,13 @@ public:
 
 std::string Checksum(std::string_view data);
 
-// Пока память и диск растут без ограничений, LRU добавим к КТ-2.
 class BlockStore final {
 public:
-    BlockStore(std::string data_dir, userver::engine::TaskProcessor& fs_task_processor);
+    BlockStore(
+        std::string data_dir,
+        userver::engine::TaskProcessor& fs_task_processor,
+        std::size_t ram_limit_bytes = 0
+    );
 
     void Put(std::string_view key, std::string data, std::string_view expected_checksum);
     std::optional<Block> Get(std::string_view key) const;
@@ -51,10 +57,27 @@ public:
     std::string BlockPath(std::string_view key) const;
 
 private:
-    using Memory = std::unordered_map<std::string, std::string>;
+    struct Memory {
+        struct Entry {
+            std::string data;
+            std::list<std::string>::iterator recency;
+        };
+
+        using Blocks = std::unordered_map<std::string, Entry>;
+
+        void Put(std::string key, std::string data, std::size_t limit);
+        void EraseTracked(Blocks::iterator entry);
+
+        Blocks blocks;
+        // Заполняем очередь и считаем байты только при включённом лимите.
+        mutable std::list<std::string> recency;
+        std::size_t bytes = 0;
+    };
 
     std::string data_dir_;
     userver::engine::TaskProcessor& fs_task_processor_;
+    const std::size_t ram_limit_bytes_;
+    userver::concurrent::MutexSet<std::string_view> writes_;
     userver::concurrent::Variable<Memory, userver::engine::SharedMutex> memory_;
 };
 

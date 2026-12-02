@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
 
 #include <boost/filesystem/operations.hpp>
 
@@ -36,9 +37,54 @@ std::string Digest(std::string_view data) {
 
 std::string Checksum(std::string_view data) { return userver::crypto::hash::Sha256(data); }
 
-BlockStore::BlockStore(std::string data_dir, userver::engine::TaskProcessor& fs_task_processor)
-    : data_dir_(std::move(data_dir)), fs_task_processor_(fs_task_processor) {
+BlockStore::BlockStore(
+    std::string data_dir,
+    userver::engine::TaskProcessor& fs_task_processor,
+    std::size_t ram_limit_bytes
+)
+    : data_dir_(std::move(data_dir)), fs_task_processor_(fs_task_processor), ram_limit_bytes_(ram_limit_bytes) {
     userver::fs::CreateDirectories(fs_task_processor_, data_dir_);
+}
+
+void BlockStore::Memory::Put(std::string key, std::string data, std::size_t limit) {
+    if (limit == 0) {
+        blocks.insert_or_assign(std::move(key), Entry{std::move(data), {}});
+        return;
+    }
+
+    const auto size = data.size();
+    if (size > limit) {
+        if (const auto it = blocks.find(key); it != blocks.end()) {
+            EraseTracked(it);
+        }
+        return;
+    }
+
+    const auto [it, inserted] = blocks.try_emplace(std::move(key));
+    if (inserted) {
+        try {
+            recency.push_front(it->first);
+        } catch (...) {
+            blocks.erase(it);
+            throw;
+        }
+        it->second.recency = recency.begin();
+    } else {
+        bytes -= it->second.data.size();
+        recency.splice(recency.begin(), recency, it->second.recency);
+    }
+
+    while (bytes > limit - size) {
+        EraseTracked(blocks.find(recency.back()));
+    }
+    it->second.data = std::move(data);
+    bytes += size;
+}
+
+void BlockStore::Memory::EraseTracked(Blocks::iterator entry) {
+    bytes -= entry->second.data.size();
+    recency.erase(entry->second.recency);
+    blocks.erase(entry);
 }
 
 void BlockStore::Put(std::string_view key, std::string data, std::string_view expected_checksum) {
@@ -49,6 +95,10 @@ void BlockStore::Put(std::string_view key, std::string data, std::string_view ex
         throw std::invalid_argument(fmt::format("checksum mismatch: expected {}, got {}", expected_checksum, actual));
     }
 
+    // Для одного ключа публикуем копии на диске и в RAM в одном порядке.
+    auto key_mutex = writes_.GetMutexForKey(key);
+    const std::lock_guard write_lock(key_mutex);
+
     // В файле сначала sha256, потом данные.
     userver::fs::RewriteFileContentsAtomically(
         fs_task_processor_,
@@ -58,16 +108,23 @@ void BlockStore::Put(std::string_view key, std::string data, std::string_view ex
     );
 
     auto memory = memory_.UniqueLock();
-    memory->insert_or_assign(std::string(key), std::move(data));
+    memory->Put(std::string(key), std::move(data), ram_limit_bytes_);
 }
 
 std::optional<Block> BlockStore::Get(std::string_view key) const {
     ValidateKey(key);
 
-    {
+    const std::string cache_key(key);
+    if (ram_limit_bytes_ == 0) {
         const auto memory = memory_.SharedLock();
-        if (const auto it = memory->find(std::string(key)); it != memory->end()) {
-            return Block{it->second, Tier::kRam};
+        if (const auto it = memory->blocks.find(cache_key); it != memory->blocks.end()) {
+            return Block{it->second.data, Tier::kRam};
+        }
+    } else {
+        const auto memory = memory_.UniqueLock();
+        if (const auto it = memory->blocks.find(cache_key); it != memory->blocks.end()) {
+            memory->recency.splice(memory->recency.begin(), memory->recency, it->second.recency);
+            return Block{it->second.data, Tier::kRam};
         }
     }
 
@@ -93,7 +150,13 @@ std::optional<Block> BlockStore::Get(std::string_view key) const {
 
 void BlockStore::DropFromRam(std::string_view key) {
     auto memory = memory_.UniqueLock();
-    memory->erase(std::string(key));
+    if (const auto it = memory->blocks.find(std::string(key)); it != memory->blocks.end()) {
+        if (ram_limit_bytes_ == 0) {
+            memory->blocks.erase(it);
+        } else {
+            memory->EraseTracked(it);
+        }
+    }
 }
 
 std::string BlockStore::BlockPath(std::string_view key) const { return fmt::format("{}/{}.block", data_dir_, key); }
@@ -105,7 +168,8 @@ BlockStoreComponent::BlockStoreComponent(
     : ComponentBase(config, context),
       store_(
           config["data-dir"].As<std::string>(),
-          context.GetTaskProcessor(config["fs-task-processor"].As<std::string>())
+          context.GetTaskProcessor(config["fs-task-processor"].As<std::string>()),
+          config["ram-limit-bytes"].As<std::size_t>(0)
       ) {}
 
 userver::yaml_config::Schema BlockStoreComponent::GetStaticConfigSchema() {
@@ -120,6 +184,10 @@ properties:
     fs-task-processor:
         type: string
         description: task processor for file I/O
+    ram-limit-bytes:
+        type: integer
+        minimum: 0
+        description: maximum total payload bytes in RAM, 0 disables the limit
 )");
 }
 
