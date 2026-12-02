@@ -1,8 +1,9 @@
 # Mooncake: глобальный многоуровневый KV-кэш
 
-**Проектное задание:** [P29. Mooncake: глобальный многоуровневый KV-кэш](https://distsys.ru/osukhoroslov/nis2/src/branch/main/project-tasks/p29-mooncake.md)
+Задание
+[P29. Mooncake: глобальный многоуровневый KV-кэш](https://distsys.ru/osukhoroslov/nis2/src/branch/main/project-tasks/p29-mooncake.md)
 
-**Участники:**
+Участники
 
 - Кирилл Агафонов
 - Артем Акимов
@@ -15,7 +16,7 @@
 - macOS на Apple Silicon (проверено на arm64)
 - Homebrew
 - Xcode Command Line Tools (Apple Clang 17)
-- CMake 3.24+
+- CMake 3.24 или новее
 - Ninja
 - Python 3.14 для сборки userver
 - Python 3.13 для замеров, тестов и демонстрации
@@ -31,9 +32,9 @@ brew install cmake ninja boost fmt yaml-cpp libev c-ares cctz openssl@3 curl ngh
 
 ### Сборка
 
-Скрипт настраивает и собирает `cache_node` и `block_store_test`. ICU и
-OpenSSL 3 берутся из Homebrew, zlib — из macOS SDK. Недостающие зависимости,
-для которых userver поддерживает скачивание, CMake загрузит в `build/`.
+Скрипт настраивает и собирает `cache_node` и `block_store_test`. ICU и OpenSSL 3 берёт из
+Homebrew. Для zlib использует macOS SDK. Недостающие зависимости, которые userver умеет
+скачивать, CMake загрузит в `build/`.
 
 ```bash
 bash scripts/build_kt2_macos.sh
@@ -41,7 +42,8 @@ bash scripts/build_kt2_macos.sh
 
 ### Тесты
 
-Собирает узел, гоняет unit-тесты, поднимает два узла и проверяет запись блока, чтение из памяти и с диска и чтение через соседний узел:
+Скрипт собирает узел, запускает модульные тесты и поднимает два узла. Проверяет, что блок
+можно записать и прочитать из памяти, с диска и через соседний узел.
 
 ```bash
 scripts/check_node.sh
@@ -49,9 +51,9 @@ scripts/check_node.sh
 
 ### Ubuntu 24.04 ARM64
 
-Сборку Release проверили на Ubuntu 24.04 ARM64 с системным **Boost 1.83.0**.
+Сборку Release проверили на Ubuntu 24.04 ARM64 с системным Boost 1.83.0.
 Установите остальные зависимости из [списка userver v3.2 для Ubuntu 24.04](https://github.com/userver-framework/userver/blob/v3.2/scripts/docs/en/deps/ubuntu-24.04.md).
-Для Mooncake дополнительно проверьте наличие всех компонентов Boost 1.83:
+Для Mooncake также нужны пакеты Boost 1.83 из команды ниже.
 
 ```bash
 sudo apt-get update
@@ -61,9 +63,9 @@ sudo apt-get install libboost1.83-dev libboost-atomic1.83-dev \
   libboost-context1.83-dev libboost-coroutine1.83-dev libboost-stacktrace1.83-dev
 ```
 
-На Linux CMake требует системный Boost 1.83.0. Автоматическая загрузка Boost
-1.89 для Linux отключена. После смены версии Boost настройте сборку в новом
-каталоге. В примере `build` — чистый каталог.
+На Linux для сборки нужен системный Boost 1.83.0. Автоматическую загрузку Boost 1.89
+отключили. Если меняли версию Boost, запустите CMake в чистом каталоге. В примере это
+`build`.
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -88,11 +90,10 @@ scripts/trace_stats.py data/traces/conversation_trace.jsonl --limit 200
 
 ## Опыт КТ2
 
-На macOS с Apple Silicon можно собрать обе цели из Git-клона или распакованного
-ZIP через `bash scripts/build_kt2_macos.sh`. ZIP хранит исходный SHA в
-`.archive-revision`, поэтому для самого замера каталог `.git` не нужен.
-В исходной серии использовали Python 3.13.7, в коротком прогоне для видео —
-Python 3.13.6.
+На Mac с Apple Silicon обе цели собираются из Git-клона и из распакованного ZIP. В обоих
+случаях запустите `bash scripts/build_kt2_macos.sh`. В ZIP исходный SHA записан в
+`.archive-revision`, этого достаточно для замера без `.git`. Основную серию запускали на
+Python 3.13.7. Для короткого прогона на видео использовали Python 3.13.6.
 
 ```bash
 ./build/block_store_test
@@ -101,21 +102,20 @@ python3.13 scripts/benchmark_prefix.py --out "$kt2_results"
 ls "$kt2_results"
 ```
 
-Скрипт сам запускает два узла на свободных локальных портах. Он пишет
-`config.json`, `measurements.jsonl` и `summary.md` в указанный каталог.
-У каждой серии свой каталог. Повторный запуск в этот же каталог будет отклонён.
-Агрегатор проверяет, что в JSONL присутствуют все сценарии, скорости и повторы
-из соседнего `config.json`, а объём и расчётное время соответствуют настройкам.
-Чтобы пересобрать таблицу из результатов сдачи:
+Скрипт поднимает два узла на свободных локальных портах. В каталоге результатов появятся
+`config.json`, `measurements.jsonl` и `summary.md`. Указывайте новый каталог для каждого
+запуска. При построении таблицы скрипт сверяет JSONL с соседним `config.json`. Он
+проверяет набор сценариев, скоростей и повторов, а также объём и расчётное время. Команда
+ниже заново строит таблицу из результатов сдачи.
 
 ```bash
 python3.13 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/review-run/measurements.jsonl
 ```
 
-Для отдельного конфига используйте `--summary-config`.
+Если конфиг лежит отдельно, передайте его через `--summary-config`.
 
-Чтобы сохранить диагностику узлов, в том числе при аварии посреди замера,
-добавьте `--node-logs` и используйте новый каталог результатов.
+С флагом `--node-logs` логи узлов сохраняются и при сбое посреди замера. Укажите новый
+каталог результатов.
 
 ```bash
 set -o pipefail
@@ -124,14 +124,13 @@ python3.13 scripts/benchmark_prefix.py --out "$kt2_diagnostics/results" \
   --node-logs "$kt2_diagnostics/nodes" 2>&1 | tee "$kt2_diagnostics/driver.log"
 ```
 
-Скрипт печатает путь к уникальному подкаталогу запуска. Для каждого узла
-в нём есть `node.log` с объединёнными stdout и stderr и `status.json`.
-Поле `returncode_before_shutdown` показывает, успел ли узел завершиться
-самостоятельно. Поля `returncode` и `shutdown_action` показывают итоговый
-код и то, завершился ли процесс сам или его остановил стенд.
+Скрипт выведет путь к отдельному подкаталогу запуска. Для каждого узла там есть `node.log`
+с общим выводом stdout и stderr и `status.json`. В `returncode_before_shutdown` записан
+код выхода, если узел успел завершиться сам. В `returncode` будет итоговый код. По
+`shutdown_action` видно, остановил ли процесс стенд.
 
-Калибровку ограничителя на локальной HTTP-заглушке и журнал проверок можно
-сохранить в том же каталоге новой серии `$kt2_results`.
+Калибровку ограничения скорости на локальной HTTP-заглушке и журнал проверок можно
+положить в тот же каталог `$kt2_results`.
 
 ```bash
 python3.13 -B scripts/check_kt2_pacer.py --repeats 3 > "$kt2_results/calibration.json"
@@ -141,8 +140,8 @@ python3.13 -B scripts/check_kt2_pacer.py --repeats 3 > "$kt2_results/calibration
 } > "$kt2_results/checks.txt" 2>&1
 ```
 
-Проверка с реальным KV-кэшем запускается отдельно на Apple Silicon с доступом
-к Metal. При первом запуске она скачивает закреплённую ревизию модели.
+Опыт с настоящим KV-кэшем запускайте отдельно на Apple Silicon с Metal. При первом запуске
+скрипт скачает закреплённую ревизию модели.
 
 ```bash
 python3.13 -m venv .cache/kt2-mlx
@@ -156,11 +155,10 @@ HF_HOME="$PWD/.cache/huggingface" python3.13 scripts/benchmark_prefix.py \
 
 ### Запись демонстрации
 
-MP4 показывает команду и вывод реального запуска. Скрипт захватывает stdout
-и stderr, отрисовывает их в кадры и сокращает паузы между строками. Для
-записи нужны `ffmpeg` и Pillow. Следующая команда сохраняет отдельный короткий
-прогон RAM и прогретого случая с одним повтором на скорость. Если каталог
-`tmp/kt2-demo-run` или одноимённый MP4 уже занят, выберите другое имя в
+В MP4 видны команда и вывод реального запуска. Для записи нужны `ffmpeg` и Pillow. Скрипт
+рисует вывод stdout и stderr в кадрах и сокращает паузы между строками. Команда ниже
+делает короткий прогон с чтением из RAM и с прогревом, по одному повтору на каждую
+скорость. Если `tmp/kt2-demo-run` или одноимённый MP4 уже существует, поменяйте
 `demo_out`.
 
 ```bash
