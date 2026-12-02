@@ -140,6 +140,14 @@ python3.13 -B scripts/check_kt2_pacer.py --repeats 3 > "$kt2_results/calibration
 } > "$kt2_results/checks.txt" 2>&1
 ```
 
+Графики основной серии строятся из её журнала. Для них нужен отдельный venv с matplotlib.
+
+```bash
+python3.13 -m venv .cache/kt2-plot
+.cache/kt2-plot/bin/python -m pip install 'matplotlib==3.11.2'
+.cache/kt2-plot/bin/python -B scripts/plot_kt2.py "$kt2_results/measurements.jsonl" --out "$kt2_results/plots"
+```
+
 Опыт с настоящим KV-кэшем запускайте отдельно на Apple Silicon с Metal. При первом запуске
 скрипт скачает закреплённую ревизию модели.
 
