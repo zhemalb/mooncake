@@ -7,6 +7,7 @@ import json
 import pathlib
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -18,6 +19,7 @@ CHUNK_BYTES = 16 * 1024
 PEER_HEADER = "X-From-Peer"
 CHECKSUM_HEADER = "X-Checksum-SHA256"
 LOCAL_HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ERROR_EXIT_GRACE_SECONDS = 0.25
 
 
 def request(base_url, path, *, method="GET", body=None, headers=None, status=200):
@@ -29,7 +31,7 @@ def request(base_url, path, *, method="GET", body=None, headers=None, status=200
 
 
 @contextlib.contextmanager
-def node(binary, folder, peers=()):
+def node(binary, folder, peers=(), *, logs_dir=None):
     folder.mkdir()
     with socket.socket() as reservation:
         reservation.bind((HOST, 0))
@@ -49,13 +51,19 @@ def node(binary, folder, peers=()):
     vals = "\n".join(line for line in original.splitlines() if line.partition(":")[0] not in overrides)
     vals += "\n" + "\n".join(f"{key}: {json.dumps(value)}" for key, value in overrides.items()) + "\n"
     vars_path.write_text(vals, encoding="utf-8")
-    log_path = folder / "node.log"
+    diagnostics = logs_dir / folder.name if logs_dir is not None else None
+    if diagnostics is not None:
+        diagnostics.mkdir()
+    log_path = (diagnostics if diagnostics is not None else folder) / "node.log"
     with log_path.open("wb") as log:
-        process = subprocess.Popen(
-            [binary, "--config", config_path, "--config_vars", vars_path],
-            stdout=log, stderr=subprocess.STDOUT, cwd=ROOT,
-        )
+        process = None
+        failure = None
+        stage = "startup"
         try:
+            process = subprocess.Popen(
+                [binary, "--config", config_path, "--config_vars", vars_path],
+                stdout=log, stderr=subprocess.STDOUT, cwd=ROOT,
+            )
             deadline = time.monotonic() + 10
             while process.poll() is None and time.monotonic() < deadline:
                 try:
@@ -67,15 +75,53 @@ def node(binary, folder, peers=()):
             else:
                 lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
                 raise RuntimeError(f"Node at {url} failed to start:\n" + "\n".join(lines[-30:]))
+            stage = "runtime"
             yield url
+        except BaseException as error:
+            failure = error
+            raise
         finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+            before_shutdown = None
+            shutdown_action = "not-started"
+            cleanup_error = None
+            try:
+                if process is not None:
+                    before_shutdown = process.poll()
+                    if before_shutdown is None and failure is not None and diagnostics is not None:
+                        with contextlib.suppress(subprocess.TimeoutExpired):
+                            before_shutdown = process.wait(timeout=ERROR_EXIT_GRACE_SECONDS)
+                    shutdown_action = "already-exited"
+                    if before_shutdown is None:
+                        shutdown_action = "terminate"
+                        process.terminate()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            shutdown_action = "kill"
+                            process.kill()
+                            process.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError) as error:
+                cleanup_error = error
+                if failure is None:
+                    raise
+            finally:
+                if diagnostics is not None:
+                    try:
+                        (diagnostics / "status.json").write_text(json.dumps({
+                            "pid": process.pid if process is not None else None,
+                            "url": url,
+                            "stage": stage,
+                            "returncode_before_shutdown": before_shutdown,
+                            "returncode": process.returncode if process is not None else None,
+                            "shutdown_action": shutdown_action,
+                            "error": repr(failure) if failure is not None else None,
+                            "cleanup_error": repr(cleanup_error) if cleanup_error is not None else None,
+                        }, indent=2) + "\n", encoding="utf-8")
+                    except OSError as error:
+                        if failure is None and cleanup_error is None:
+                            raise
+                        with contextlib.suppress(OSError):
+                            print(f"Cannot save node status in {diagnostics}: {error}", file=sys.stderr)
 
 
 @contextlib.contextmanager
