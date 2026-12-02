@@ -46,7 +46,7 @@ wait_node() {
   exit 1
 }
 
-# Сначала один раз запустите cmake из README.
+# Подготовьте сборку командой bash scripts/build_kt2_macos.sh.
 cmake --build build --target cache_node block_store_test >/dev/null
 build/block_store_test
 
