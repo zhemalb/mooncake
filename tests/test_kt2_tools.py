@@ -1,26 +1,37 @@
+import hashlib
 import json
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from benchmark_prefix import partial_recompute_seconds, summarize
+from benchmark_prefix import PrefixBlock, partial_recompute_seconds, summarize, verify_recompute
 from kt2_artifacts import publish_outputs, source_revision
 
 
 class SummaryTest(unittest.TestCase):
     def test_submitted_series_reproduces_its_summary(self):
-        data = ROOT / "artifacts/checkpoints/02"
-        self.assertEqual(
-            summarize(data / "measurements.jsonl", data / "config.json"),
-            (data / "summary.md").read_text(encoding="utf-8"),
-        )
+        for series in (".", "review-run", "review-run/demo-run"):
+            with self.subTest(series=series):
+                data = ROOT / "artifacts/checkpoints/02" / series
+                self.assertEqual(
+                    summarize(data / "measurements.jsonl", data / "config.json"),
+                    (data / "summary.md").read_text(encoding="utf-8"),
+                )
+
+    def test_recompute_verifies_prepared_payload_without_generation(self):
+        digest = hashlib.sha256(b"prepared").hexdigest()
+        with mock.patch("benchmark_prefix.block", side_effect=AssertionError("unexpected payload generation")):
+            verify_recompute([PrefixBlock("prepared", b"prepared", digest)], offset=0, budget_seconds=0)
+            with self.assertRaisesRegex(RuntimeError, "modeled recomputation produced a different block"):
+                verify_recompute([PrefixBlock("corrupt", b"wrong", digest)], offset=0, budget_seconds=0)
 
     def test_incomplete_or_duplicate_series_fails(self):
         data = ROOT / "artifacts/checkpoints/02"
@@ -94,6 +105,12 @@ class SummaryTest(unittest.TestCase):
             table = summarize(samples, config)
             self.assertIn("| 251.0 [250.0, 252.0] | пересчёт |", table)
             self.assertIn("| 246.7 | 498.3 [490.8, 503.1] |", table)
+            config_data["schema_version"] = 3
+            config.write_text(json.dumps(config_data))
+            table = summarize(samples, config)
+            line = next(line for line in table.splitlines() if line.startswith("| prefetched"))
+            self.assertIn("| 251.0 [250.0, 252.0] | пересчёт |", line)
+            self.assertTrue(line.endswith("| пересчёт (диапазоны перекрываются) |"))
 
 
 class ArchiveRevisionTest(unittest.TestCase):

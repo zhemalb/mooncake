@@ -13,6 +13,7 @@ import statistics
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 
 from kt2_artifacts import publish_outputs, source_revision
 from kt2_nodes import CHECKSUM_HEADER, ROOT, node, paced_link, request
@@ -30,6 +31,13 @@ MODEL_ATTENTION_FACTOR = 4
 MODEL_LINEAR_FACTOR = 22
 MODEL_FLOPS = 8 * 312 * 10**12
 SCENARIOS = ("ram", "file", "prefetched")
+
+
+@dataclass(frozen=True)
+class PrefixBlock:
+    key: str
+    payload: bytes
+    digest: str
 
 
 def block(index):
@@ -61,10 +69,12 @@ def partial_recompute_seconds(block_count, prefetched_blocks, tokens_per_block):
 
 
 def verify_recompute(blocks, offset, budget_seconds):
-    time.sleep(budget_seconds)
-    for index, (key, digest) in enumerate(blocks[offset:], offset):
-        if hashlib.sha256(block(index)).hexdigest() != digest:
-            raise RuntimeError(f"{key}: modeled recomputation produced a different block")
+    deadline = time.perf_counter() + budget_seconds
+    while (remaining := deadline - time.perf_counter()) > 0:
+        time.sleep(remaining)
+    for prepared in blocks[offset:]:
+        if hashlib.sha256(prepared.payload).hexdigest() != prepared.digest:
+            raise RuntimeError(f"{prepared.key}: modeled recomputation produced a different block")
 
 
 def transfer_once(binary, folder, upstream, blocks, rate, scenario, mode="remote"):
@@ -73,14 +83,14 @@ def transfer_once(binary, folder, upstream, blocks, rate, scenario, mode="remote
     with paced_link(upstream, rate * MIB) as (link, wire):
         with node(binary, folder, peers=(link,)) as receiver:
             before_fetch = time.perf_counter()
-            advance_bytes = sum(fetch(receiver, key, digest, "remote") for key, digest in blocks[:prefetched])
+            advance_bytes = sum(fetch(receiver, b.key, b.digest, "remote") for b in blocks[:prefetched])
             advance_ms = milliseconds(before_fetch) if prefetched else 0.0
             advance_proxy_ms = wire["payload_elapsed_ms"]
             start = time.perf_counter()
-            for key, digest in blocks[:prefetched]:
-                fetch(receiver, key, digest, "ram")
+            for b in blocks[:prefetched]:
+                fetch(receiver, b.key, b.digest, "ram")
             if mode == "remote":
-                request_bytes = sum(fetch(receiver, key, digest, "remote") for key, digest in blocks[prefetched:])
+                request_bytes = sum(fetch(receiver, b.key, b.digest, "remote") for b in blocks[prefetched:])
                 predicted_ms = request_bytes / (rate * MIB) * 1000
             else:
                 request_bytes = 0
@@ -91,7 +101,7 @@ def transfer_once(binary, folder, upstream, blocks, rate, scenario, mode="remote
             request_proxy_ms = wire["payload_elapsed_ms"] - advance_proxy_ms
             warm_bytes = None
             if mode == "remote":
-                warm_bytes = sum(fetch(receiver, key, digest, "ram") for key, digest in blocks)
+                warm_bytes = sum(fetch(receiver, b.key, b.digest, "ram") for b in blocks)
 
     expected_tier = "ssd" if scenario == "file" else "ram"
     wire_blocks = len(blocks) - recomputed
@@ -128,16 +138,18 @@ def recompute_once(blocks, rate):
 
 
 def run_series(binary, args, folder, sink):
-    payloads = [(f"prefix-{index:02}", block(index)) for index in range(BLOCKS)]
-    blocks = [(key, hashlib.sha256(payload).hexdigest()) for key, payload in payloads]
+    blocks = []
+    for index in range(BLOCKS):
+        payload = block(index)
+        blocks.append(PrefixBlock(f"prefix-{index:02}", payload, hashlib.sha256(payload).hexdigest()))
     with node(binary, folder / "a") as source:
         for scenario in args.scenarios:
-            for (key, payload), (_, digest) in zip(payloads, blocks):
-                request(source, f"/blocks/{key}", method="PUT", status=201, body=payload,
-                        headers={CHECKSUM_HEADER: digest, "Content-Type": "application/octet-stream"})
+            for b in blocks:
+                request(source, f"/blocks/{b.key}", method="PUT", status=201, body=b.payload,
+                        headers={CHECKSUM_HEADER: b.digest, "Content-Type": "application/octet-stream"})
             if scenario == "file":
-                for key, _ in blocks:
-                    request(source, f"/blocks/{key}", method="DELETE", status=204)
+                for b in blocks:
+                    request(source, f"/blocks/{b.key}", method="DELETE", status=204)
             for rate in args.rates:
                 for repeat in range(1, args.repeats + 1):
                     rows = [transfer_once(binary, folder / f"b-{scenario}-{rate}-{repeat}",
@@ -166,7 +178,7 @@ def format_ms(values):
 def measurement_groups(raw, config_path):
     config = json.loads(config_path.read_text(encoding="utf-8"))
     version = config.get("schema_version", 1)
-    if type(version) is not int or version not in (1, 2):
+    if type(version) is not int or version not in (1, 2, 3):
         raise ValueError(f"{config_path}: unknown measurement schema version")
     repeats = config["repeats"]
     rates = config["rates_mib_s"]
@@ -188,7 +200,7 @@ def measurement_groups(raw, config_path):
         raise ValueError(f"{config_path}: invalid block or prefetch size")
     if type(recompute_ms) not in (int, float) or not math.isfinite(recompute_ms) or recompute_ms <= 0:
         raise ValueError(f"{config_path}: invalid modeled recompute time")
-    if version == 2:
+    if version >= 2:
         tokens_per_block = config["tokens_per_block"]
         if type(tokens_per_block) is not int or tokens_per_block < 1:
             raise ValueError(f"{config_path}: invalid block token count")
@@ -204,7 +216,7 @@ def measurement_groups(raw, config_path):
         (scenario, rate, mode, repeat)
         for scenario in scenarios
         for rate in rates
-        for mode in (("remote", "recompute") if scenario == "ram" or (version == 2 and scenario == "prefetched")
+        for mode in (("remote", "recompute") if scenario == "ram" or (version >= 2 and scenario == "prefetched")
                      else ("remote",))
         for repeat in range(1, repeats + 1)
     }
@@ -237,7 +249,7 @@ def measurement_groups(raw, config_path):
                 raise ValueError(f"{raw}:{line_no}: {field} disagrees with the configuration")
         if not math.isclose(row["ideal_ms"], ideal_ms, rel_tol=1e-9):
             raise ValueError(f"{raw}:{line_no}: ideal_ms disagrees with the configuration")
-        if version == 2:
+        if version >= 2:
             expected_blocks = 0 if mode == "remote" else block_count - advance_bytes // block_bytes
             recomputed_blocks = row["recomputed_blocks"]
             if type(recomputed_blocks) is not int or recomputed_blocks != expected_blocks:
@@ -257,42 +269,51 @@ def measurement_groups(raw, config_path):
     return grouped, config, version
 
 
+def comparison(receive, recompute, *, mark_overlap):
+    if not recompute:
+        return "—"
+    delta_ms = statistics.median(receive) - statistics.median(recompute)
+    winner = "получение" if delta_ms < 0 else "пересчёт" if delta_ms > 0 else "одинаково"
+    if (mark_overlap and len(receive) > 1 and len(recompute) > 1
+            and max(min(receive), min(recompute)) <= min(max(receive), max(recompute))):
+        winner += " (диапазоны перекрываются)"
+    return winner
+
+
 def summarize(raw, config_path):
     grouped, config, version = measurement_groups(raw, config_path)
     lines = [
         "| Сценарий | МиБ/с | Расчёт, мс | Получение, мс | Сверх расчёта, мс | Пересчёт, мс | Быстрее в запросе | A → B, байт | До запроса, байт | До запроса, мс |",
         "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|",
     ]
-    if version == 2:
+    if version >= 2:
         lines[0] += (
             " Модель пересчёта, мс | Прогрев + получение, мс | Прогрев + пересчёт, мс | "
             "Участок тела прокси в запросе, мс |"
         )
         lines[1] += "---:|---:|---:|---:|"
+    if version >= 3:
+        lines[0] += " Быстрее с учётом прогрева |"
+        lines[1] += "---|"
     for scenario in SCENARIOS:
         rates = sorted(rate for tier, rate, mode in grouped if tier == scenario and mode == "remote")
         for rate in rates:
             remote = grouped[scenario, rate, "remote"]
-            baseline_scenario = "prefetched" if version == 2 and scenario == "prefetched" else "ram"
+            baseline_scenario = "prefetched" if version >= 2 and scenario == "prefetched" else "ram"
             baseline = grouped.get((baseline_scenario, rate, "recompute"), [])
             times = [r["elapsed_ms"] for r in remote]
             recalc = [r["elapsed_ms"] for r in baseline]
             prefetch = [r["prefetch_ms"] for r in remote]
             expected = remote[0]["ideal_ms"]
             median_remote = statistics.median(times)
-            winner = "—"
-            if recalc:
-                delta_ms = median_remote - statistics.median(recalc)
-                winner = "получение" if delta_ms < 0 else "пересчёт" if delta_ms > 0 else "одинаково"
-                if version == 2 and max(min(times), min(recalc)) <= min(max(times), max(recalc)) and len(times) > 1:
-                    winner += " (диапазоны перекрываются)"
+            winner = comparison(times, recalc, mark_overlap=version >= 2)
             line = (
                 f"| {scenario} | {rate:g} | {expected:.1f} | {format_ms(times)} | {median_remote - expected:+.1f} | "
                 f"{format_ms(recalc) if recalc else '—'} | {winner} | "
                 f"{remote[0]['request_peer_bytes']} | {remote[0]['prefetch_peer_bytes']} | "
                 f"{format_ms(prefetch) if any(prefetch) else '—'} |"
             )
-            if version == 2:
+            if version >= 2:
                 model_ms = (config["model_recompute_prefetched_ms"] if scenario == "prefetched"
                             else config["model_recompute_ms"])
                 receive_total = [r["prefetch_ms"] + r["elapsed_ms"] for r in remote]
@@ -302,6 +323,8 @@ def summarize(raw, config_path):
                     f" {model_ms:.1f} | {format_ms(receive_total)} | "
                     f"{format_ms(recompute_total) if recompute_total else '—'} | {format_ms(proxy)} |"
                 )
+                if version >= 3:
+                    line += f" {comparison(receive_total, recompute_total, mark_overlap=True)} |"
             lines.append(line)
     return "\n".join(lines) + "\n"
 
@@ -315,7 +338,7 @@ def metadata(args, binary):
               if key in hardware}
     revision, revision_source = source_revision(ROOT)
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "host": hw, "platform": platform.platform(), "python": platform.python_version(),
         "git_head_at_run": revision, "revision_source": revision_source,
         "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
@@ -374,19 +397,24 @@ def run(args, binary, staging, folder):
             link = (paced_link(a, args.mlx_rate * MIB) if args.mlx_rate is not None
                     else contextlib.nullcontext((a, None)))
             with link as (peer, wire), node(binary, folder / "mlx-b", peers=(peer,)) as b:
-                command = [args.mlx_python.absolute(), ROOT / "scripts/check_mlx_prefix.py",
-                           "--node-a", a, "--node-b", b, "--model", args.mlx_model]
-                if args.mlx_rate is not None:
-                    command += ["--rate-mib-s", str(args.mlx_rate)]
                 outcome = subprocess.run(
-                    command, check=True, stdout=subprocess.PIPE, text=True,
+                    [args.mlx_python.absolute(), ROOT / "scripts/check_mlx_prefix.py",
+                     "--node-a", a, "--node-b", b, "--model", args.mlx_model],
+                    check=True, stdout=subprocess.PIPE, text=True,
                 )
                 result = json.loads(outcome.stdout)
+                result.update(rate_mib_s=None, proxy_peer_bytes=None, proxy_peer_requests=None,
+                              proxy_body_ms=None, proxy_ideal_body_ms=None)
                 if wire is not None:
-                    if wire["bytes"] != result["cold_peer_bytes"]:
-                        raise RuntimeError("The MLX peer counter and the proxy disagree")
-                    result["proxy_peer_bytes"] = wire["bytes"]
-                    result["proxy_body_ms"] = wire["payload_elapsed_ms"]
+                    if (not wire["bytes"] == result["cache_serialized_bytes"] == result["cold_peer_bytes"] > 0
+                            or wire["requests"] != result["cache_blocks"] or result["warm_peer_bytes"] != 0):
+                        raise RuntimeError("The MLX cache transfer and the proxy counters disagree")
+                    ideal_ms = wire["bytes"] / (args.mlx_rate * MIB) * 1000
+                    if wire["payload_elapsed_ms"] + 1 < ideal_ms:
+                        raise RuntimeError("The MLX proxy body time is below the configured cap")
+                    result.update(rate_mib_s=args.mlx_rate, proxy_peer_bytes=wire["bytes"],
+                                  proxy_peer_requests=wire["requests"], proxy_body_ms=wire["payload_elapsed_ms"],
+                                  proxy_ideal_body_ms=ideal_ms)
         formatted = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         (staging / "mlx.json").write_text(formatted, encoding="utf-8")
         return formatted

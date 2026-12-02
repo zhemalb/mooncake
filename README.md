@@ -82,12 +82,18 @@ ls "$kt2_results"
 python3.13 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/review-run/measurements.jsonl
 ```
 
-Для отдельного конфига используйте `--summary-config`. Проверки упаковки,
-агрегации и записи результатов запускаются командой
-`python3.13 -m unittest discover -s tests -p 'test_kt2_*.py'`.
+Для отдельного конфига используйте `--summary-config`.
 
-Для калибровки ограничителя на локальной HTTP-заглушке используйте
-`python3.13 scripts/check_kt2_pacer.py`.
+Калибровку ограничителя на локальной HTTP-заглушке и журнал проверок можно
+сохранить в том же каталоге новой серии `$kt2_results`.
+
+```bash
+python3.13 -B scripts/check_kt2_pacer.py --repeats 3 > "$kt2_results/calibration.json"
+{
+  python3.13 -B -m unittest discover -s tests -p 'test_kt2_*.py' -v &&
+    bash scripts/check_node.sh
+} > "$kt2_results/checks.txt" 2>&1
+```
 
 Проверка с реальным KV-кэшем запускается отдельно на Apple Silicon с доступом
 к Metal. При первом запуске она скачивает закреплённую ревизию модели.
@@ -107,14 +113,19 @@ HF_HOME="$PWD/.cache/huggingface" python3.13 scripts/benchmark_prefix.py \
 MP4 показывает команду и вывод реального запуска. Скрипт захватывает stdout
 и stderr, отрисовывает их в кадры и сокращает паузы между строками. Для
 записи нужны `ffmpeg` и Pillow. Следующая команда сохраняет отдельный короткий
-прогон RAM и прогретого случая с одним повтором на скорость.
+прогон RAM и прогретого случая с одним повтором на скорость. Если каталог
+`tmp/kt2-demo-run` или одноимённый MP4 уже занят, выберите другое имя в
+`demo_out`.
 
 ```bash
 brew install ffmpeg
 python3.13 -m venv .cache/kt2-demo
 .cache/kt2-demo/bin/python -m pip install Pillow
-.cache/kt2-demo/bin/python scripts/record_kt2_demo.py --output /tmp/mooncake-kt2-demo.mp4 -- \
-  python3.13 scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$(mktemp -d)"
+mkdir -p tmp
+demo_out=tmp/kt2-demo-run
+test ! -e "${demo_out}.mp4" &&
+  .cache/kt2-demo/bin/python scripts/record_kt2_demo.py --output "${demo_out}.mp4" -- \
+    python3.13 scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$demo_out"
 ```
 
 Результаты и запись демонстрации собраны в [листе КТ2](nis/checkpoints/02.md).
@@ -135,4 +146,4 @@ python3.13 -m venv .cache/kt2-demo
 - [Тесты](tests/)
 - [Данные](scripts/fetch_trace.sh)
 - [Результаты проверок КТ-1](artifacts/checkpoints/01/)
-- [Измерения КТ2](artifacts/checkpoints/02/)
+- [Сдаваемые измерения КТ2](artifacts/checkpoints/02/review-run/)

@@ -279,13 +279,10 @@ def main() -> None:
     parser.add_argument("--model", default=DEFAULT_MODEL, help="A Hugging Face model ID or local model directory")
     parser.add_argument("--revision", help="Hugging Face model revision")
     parser.add_argument("--offline", action="store_true", help="Use the cached model without querying Hugging Face")
-    parser.add_argument("--rate-mib-s", type=float, help="A-to-B bandwidth cap configured by the launcher")
     args = parser.parse_args()
     node_a, node_b = args.node_a.rstrip("/"), args.node_b.rstrip("/")
     if node_a == node_b:
         parser.error("--node-a and --node-b must identify separate nodes")
-    if args.rate_mib_s is not None and not 1 <= args.rate_mib_s <= 1000:
-        parser.error("--rate-mib-s must be between 1 and 1000")
 
     with redirect_stdout(sys.stderr):
         model_path, revision = resolve_model(args.model, args.revision, args.offline)
@@ -298,7 +295,6 @@ def main() -> None:
         model_revision=revision,
         mlx_lm=version("mlx-lm"),
         mlx=version("mlx"),
-        rate_mib_s=args.rate_mib_s,
         git_head_at_run=commit,
         revision_source=revision_source,
         host=host_metadata(),
