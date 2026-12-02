@@ -1,0 +1,23 @@
+=> Project : cryptopp-cmake v8.9.0
+=> Module : cryptopp
+[==========] Running 4 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 4 tests from BlockStore
+[ RUN      ] BlockStore.ReadsFromRamThenFromSsd
+[       OK ] BlockStore.ReadsFromRamThenFromSsd (0 ms)
+[ RUN      ] BlockStore.MissingBlockIsNullopt
+[       OK ] BlockStore.MissingBlockIsNullopt (0 ms)
+[ RUN      ] BlockStore.RejectsBadKeyAndChecksum
+[       OK ] BlockStore.RejectsBadKeyAndChecksum (0 ms)
+[ RUN      ] BlockStore.RejectsCorruptedSsdBlock
+[       OK ] BlockStore.RejectsCorruptedSsdBlock (0 ms)
+[----------] 4 tests from BlockStore (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test suite ran. (2 ms total)
+[  PASSED  ] 4 tests.
+{"operation":"put","payload_bytes":360448,"peer_bytes":0,"latency_us":10499,"checksum_ok":true}
+{"operation":"get","source":"ram","payload_bytes":360448,"peer_bytes":0,"latency_us":1653,"checksum_ok":true}
+{"operation":"get","source":"ssd","payload_bytes":360448,"peer_bytes":0,"latency_us":3698,"checksum_ok":true}
+{"operation":"get","source":"remote","payload_bytes":360448,"peer_bytes":360448,"latency_us":7066,"checksum_ok":true}
+{"operation":"get","source":"ram","payload_bytes":360448,"peer_bytes":0,"latency_us":1796,"checksum_ok":true}
