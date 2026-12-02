@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "host": {
     "machine_name": "MacBook Pro",
     "chip_type": "Apple M3 Pro",
@@ -8,7 +8,7 @@
   },
   "platform": "macOS-26.3.1-arm64-arm-64bit-Mach-O",
   "python": "3.13.7",
-  "git_head_at_run": "74315498a66e5250fa2bced2319226ec075a57e8",
+  "git_head_at_run": "ec98e8d4966c4159366a29e104abff25211e2d51",
   "revision_source": "checkout",
   "binary_sha256": "d5a6944b7a3148f8fe0a2d8a8f14b6b92ce95c43f942a4999a7e9ad28ad824e2",
   "userver": "v3.2",

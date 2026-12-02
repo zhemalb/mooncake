@@ -125,7 +125,7 @@ mkdir -p tmp
 demo_out=tmp/kt2-demo-run
 test ! -e "${demo_out}.mp4" &&
   .cache/kt2-demo/bin/python scripts/record_kt2_demo.py --output "${demo_out}.mp4" -- \
-    python3.13 scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$demo_out"
+    python3.13 -B scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$demo_out"
 ```
 
 Результаты и запись демонстрации собраны в [листе КТ2](nis/checkpoints/02.md).
