@@ -1,0 +1,37 @@
+test_slices_padding_and_preserves_layer_positions (test_kt2_mlx.CompactCacheTest.test_slices_padding_and_preserves_layer_positions) ... ok
+test_archive_ignores_enclosing_repository (test_kt2_tools.ArchiveRevisionTest.test_archive_ignores_enclosing_repository) ... ok
+test_competing_process_cannot_publish_into_same_folder (test_kt2_tools.OutputTest.test_competing_process_cannot_publish_into_same_folder) ... ok
+test_publish_rolls_back_after_collision (test_kt2_tools.OutputTest.test_publish_rolls_back_after_collision) ... ok
+test_file_only_and_non_finite_samples (test_kt2_tools.SummaryTest.test_file_only_and_non_finite_samples) ... ok
+test_incomplete_or_duplicate_series_fails (test_kt2_tools.SummaryTest.test_incomplete_or_duplicate_series_fails) ... ok
+test_metrics_must_match_config (test_kt2_tools.SummaryTest.test_metrics_must_match_config) ... ok
+test_prefetched_summary_uses_matched_control_and_paired_total (test_kt2_tools.SummaryTest.test_prefetched_summary_uses_matched_control_and_paired_total) ... ok
+test_submitted_series_reproduces_its_summary (test_kt2_tools.SummaryTest.test_submitted_series_reproduces_its_summary) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.110s
+
+OK
+=> Project : cryptopp-cmake v8.9.0
+=> Module : cryptopp
+[==========] Running 4 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 4 tests from BlockStore
+[ RUN      ] BlockStore.ReadsFromRamThenFromSsd
+[       OK ] BlockStore.ReadsFromRamThenFromSsd (0 ms)
+[ RUN      ] BlockStore.MissingBlockIsNullopt
+[       OK ] BlockStore.MissingBlockIsNullopt (0 ms)
+[ RUN      ] BlockStore.RejectsBadKeyAndChecksum
+[       OK ] BlockStore.RejectsBadKeyAndChecksum (0 ms)
+[ RUN      ] BlockStore.RejectsCorruptedSsdBlock
+[       OK ] BlockStore.RejectsCorruptedSsdBlock (0 ms)
+[----------] 4 tests from BlockStore (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test suite ran. (2 ms total)
+[  PASSED  ] 4 tests.
+{"operation":"put","payload_bytes":360448,"peer_bytes":0,"latency_us":7652,"checksum_ok":true}
+{"operation":"get","source":"ram","payload_bytes":360448,"peer_bytes":0,"latency_us":1587,"checksum_ok":true}
+{"operation":"get","source":"ssd","payload_bytes":360448,"peer_bytes":0,"latency_us":3399,"checksum_ok":true}
+{"operation":"get","source":"remote","payload_bytes":360448,"peer_bytes":360448,"latency_us":6911,"checksum_ok":true}
+{"operation":"get","source":"ram","payload_bytes":360448,"peer_bytes":0,"latency_us":1496,"checksum_ok":true}

@@ -1,0 +1,80 @@
+{
+  "git_head_at_run": "74315498a66e5250fa2bced2319226ec075a57e8",
+  "revision_source": "checkout",
+  "blocks": 16,
+  "block_bytes": 262144,
+  "rows": [
+    {
+      "rate_mib_s": 5,
+      "repeat": 1,
+      "ideal_ms": 800.0,
+      "direct_ms": 8.4239998832345,
+      "elapsed_ms": 843.801208306104,
+      "proxy_body_ms": 809.6008310094476
+    },
+    {
+      "rate_mib_s": 5,
+      "repeat": 2,
+      "ideal_ms": 800.0,
+      "direct_ms": 16.032291110605,
+      "elapsed_ms": 851.6844999976456,
+      "proxy_body_ms": 808.5979144088924
+    },
+    {
+      "rate_mib_s": 5,
+      "repeat": 3,
+      "ideal_ms": 800.0,
+      "direct_ms": 16.386667266488075,
+      "elapsed_ms": 853.1734580174088,
+      "proxy_body_ms": 809.8229607567191
+    },
+    {
+      "rate_mib_s": 10,
+      "repeat": 1,
+      "ideal_ms": 400.0,
+      "direct_ms": 13.711000327020884,
+      "elapsed_ms": 437.0131669566035,
+      "proxy_body_ms": 404.6804993413389
+    },
+    {
+      "rate_mib_s": 10,
+      "repeat": 2,
+      "ideal_ms": 400.0,
+      "direct_ms": 14.147874899208546,
+      "elapsed_ms": 434.2437079176307,
+      "proxy_body_ms": 405.14937648549676
+    },
+    {
+      "rate_mib_s": 10,
+      "repeat": 3,
+      "ideal_ms": 400.0,
+      "direct_ms": 16.126582864671946,
+      "elapsed_ms": 444.9579999782145,
+      "proxy_body_ms": 404.8085422255099
+    },
+    {
+      "rate_mib_s": 20,
+      "repeat": 1,
+      "ideal_ms": 200.0,
+      "direct_ms": 14.77745920419693,
+      "elapsed_ms": 239.1739161685109,
+      "proxy_body_ms": 202.71329395473003
+    },
+    {
+      "rate_mib_s": 20,
+      "repeat": 2,
+      "ideal_ms": 200.0,
+      "direct_ms": 16.81991619989276,
+      "elapsed_ms": 233.16291626542807,
+      "proxy_body_ms": 202.4096641689539
+    },
+    {
+      "rate_mib_s": 20,
+      "repeat": 3,
+      "ideal_ms": 200.0,
+      "direct_ms": 14.879874885082245,
+      "elapsed_ms": 239.00845926254988,
+      "proxy_body_ms": 202.62741763144732
+    }
+  ]
+}
