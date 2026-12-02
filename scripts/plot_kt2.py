@@ -17,6 +17,14 @@ plt.rcParams.update({"svg.hashsalt": "kt2", "svg.fonttype": "none"})
 SVG_METADATA = {"Date": None, "Creator": None}
 
 
+def save(fig, out):
+    if out.suffix == ".svg":
+        fig.savefig(out, metadata=SVG_METADATA)
+    else:
+        fig.savefig(out, dpi=150)
+    plt.close(fig)
+
+
 def load(path):
     series = collections.defaultdict(list)
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -60,10 +68,11 @@ def latency_chart(series, rates, out):
         ax.set_xlabel("Лимит полосы A → B, МиБ/с")
         ax.grid(alpha=0.3)
         ax.legend(fontsize=8)
-    cold.set_ylabel("Время до готовности префикса на B, мс\n(медиана и диапазон трёх повторов)")
+    repeats = len(series["ram", "remote", rates[0]])
+    spread = "один повтор" if repeats == 1 else f"медиана и диапазон, повторов: {repeats}"
+    cold.set_ylabel(f"Время до готовности префикса на B, мс\n({spread})")
     fig.tight_layout()
-    fig.savefig(out, metadata=SVG_METADATA)
-    plt.close(fig)
+    save(fig, out)
 
 
 def overhead_chart(series, rates, out):
@@ -83,20 +92,20 @@ def overhead_chart(series, rates, out):
     ax.grid(axis="y", alpha=0.3)
     ax.legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(out, metadata=SVG_METADATA)
-    plt.close(fig)
+    save(fig, out)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("measurements", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, required=True, help="Directory for the SVG files")
+    parser.add_argument("--format", choices=("svg", "png"), default="svg", help="png is for the demo video")
     args = parser.parse_args()
     series = load(args.measurements)
     rates = sorted({rate for _, _, rate in series})
     args.out.mkdir(parents=True, exist_ok=True)
-    latency_chart(series, rates, args.out / "latency.svg")
-    overhead_chart(series, rates, args.out / "overhead.svg")
+    latency_chart(series, rates, args.out / f"latency.{args.format}")
+    overhead_chart(series, rates, args.out / f"overhead.{args.format}")
 
 
 if __name__ == "__main__":

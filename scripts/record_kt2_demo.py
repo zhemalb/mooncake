@@ -40,7 +40,7 @@ def capture(command, cwd):
     return events, time.monotonic() - started
 
 
-def encode(output, command, events, elapsed, title, font_path):
+def encode(output, command, events, elapsed, title, font_path, images=()):
     title_font = ImageFont.truetype(str(font_path), 32)
     body_font = ImageFont.truetype(str(font_path), 20)
     small_font = ImageFont.truetype(str(font_path), 16)
@@ -55,12 +55,22 @@ def encode(output, command, events, elapsed, title, font_path):
         temp = pathlib.Path(temp)
         manifest = ["ffconcat version 1.0"]
 
-        def append_frame(event_time, duration, done=False):
+        def append_frame(event_time, duration, done=False, picture=None):
             canvas = Image.new("RGB", (WIDTH, HEIGHT), "#10151e")
             draw = ImageDraw.Draw(canvas)
+            draw.text((TEXT_X, 28), title, font=title_font, fill="#f3f6fa")
+            if picture is not None:
+                draw.text((TEXT_X, 72), f"Image: {picture}", font=small_font, fill="#9eafc5")
+                with Image.open(picture) as image:
+                    image = image.convert("RGB")
+                    image.thumbnail((WIDTH - 72, HEIGHT - 140))
+                    canvas.paste(image, ((WIDTH - image.width) // 2, 102))
+                filename = f"frame-{(len(manifest) - 1) // 2:04d}.png"
+                canvas.save(temp / filename)
+                manifest.extend((f"file {filename}", f"duration {duration:.3f}"))
+                return
             draw.rounded_rectangle((36, 102, WIDTH - 36, HEIGHT - 38), 18, fill="#192230")
             draw.line((TEXT_X, 142, WIDTH - TEXT_X, 142), fill="#33465c", width=1)
-            draw.text((TEXT_X, 28), title, font=title_font, fill="#f3f6fa")
             draw.text((TEXT_X, 72), "Recorded command output   /   Idle pauses shortened",
                       font=small_font, fill="#9eafc5")
             status = f"{event_time:.1f} s  /  EXIT 0" if done else f"{event_time:.1f} s  /  RUNNING"
@@ -79,6 +89,8 @@ def encode(output, command, events, elapsed, title, font_path):
             screen.extend((part, "#edf2f7") for part in wrapper.wrap(line) or [""])
             previous = seconds
         append_frame(elapsed, 5.0, done=True)
+        for picture in images:
+            append_frame(elapsed, 7.0, picture=picture)
         manifest.append(manifest[-2])
         (temp / "frames.ffconcat").write_text("\n".join(manifest) + "\n", encoding="utf-8")
         rendered = temp / "demo.mp4"
@@ -98,6 +110,8 @@ def main():
     parser.add_argument("--cwd", type=pathlib.Path, default=pathlib.Path.cwd())
     parser.add_argument("--title", default="Mooncake / Checkpoint 2")
     parser.add_argument("--font", type=pathlib.Path, default=pathlib.Path("/System/Library/Fonts/Menlo.ttc"))
+    parser.add_argument("--image", type=pathlib.Path, action="append", default=[],
+                        help="PNG relative to --cwd, shown for 7 s after the output")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -108,7 +122,7 @@ def main():
         parser.error("--output must end in .mp4")
     output.parent.mkdir(parents=True, exist_ok=True)
     events, elapsed = capture(command, args.cwd)
-    encode(output, command, events, elapsed, args.title, args.font)
+    encode(output, command, events, elapsed, args.title, args.font, args.image)
     print(f"Recorded {output}")
 
 
