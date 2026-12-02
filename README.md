@@ -167,21 +167,25 @@ HF_HOME="$PWD/.cache/huggingface" python3.13 scripts/benchmark_prefix.py \
 
 ### Запись демонстрации
 
-В MP4 видны команда и вывод реального запуска. Для записи нужны `ffmpeg` и Pillow. Скрипт
-рисует вывод stdout и stderr в кадрах и сокращает паузы между строками. Команда ниже
-делает короткий прогон с чтением из RAM и с прогревом, по одному повтору на каждую
-скорость. Если `tmp/kt2-demo-run` или одноимённый MP4 уже существует, поменяйте
-`demo_out`.
+В MP4 видны команда и вывод реального запуска, а после него графики. Для записи нужны
+`ffmpeg`, Pillow и matplotlib. `scripts/kt2_demo.sh` запускает unit-тесты `BlockStore`,
+короткий прогон всех трёх сценариев на 5, 10 и 20 МиБ/с по одному повтору и строит графики
+этого прогона в SVG и PNG. Рекордер рисует stdout и stderr в кадрах, сокращает паузы
+между строками и показывает каждую картинку из `--image` по 7 секунд. Нужна собранная
+`build/`. Если `tmp/kt2-demo-run` или одноимённый MP4 уже существует, поменяйте `demo_out`.
 
 ```bash
 brew install ffmpeg
 python3.13 -m venv .cache/kt2-demo
-.cache/kt2-demo/bin/python -m pip install Pillow
+.cache/kt2-demo/bin/python -m pip install Pillow 'matplotlib==3.11.2'
 mkdir -p tmp
 demo_out=tmp/kt2-demo-run
 test ! -e "${demo_out}.mp4" &&
-  .cache/kt2-demo/bin/python scripts/record_kt2_demo.py --output "${demo_out}.mp4" -- \
-    python3.13 -B scripts/benchmark_prefix.py --scenarios ram prefetched --rates 10 20 --repeats 1 --out "$demo_out"
+  PLOT_PYTHON=.cache/kt2-demo/bin/python .cache/kt2-demo/bin/python scripts/record_kt2_demo.py \
+    --output "${demo_out}.mp4" \
+    --image "$demo_out/plots/latency.png" --image "$demo_out/plots/overhead.png" \
+    --image artifacts/checkpoints/02/threshold-sweep/threshold.png \
+    -- bash scripts/kt2_demo.sh "$demo_out"
 ```
 
 Результаты и запись демонстрации собраны в [листе КТ2](nis/checkpoints/02.md).

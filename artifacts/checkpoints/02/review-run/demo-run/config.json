@@ -2,27 +2,29 @@
   "schema_version": 3,
   "host": {
     "machine_name": "MacBook Pro",
-    "chip_type": "Apple M3 Pro",
-    "physical_memory": "36 GB",
-    "number_processors": "proc 12:6:6:0"
+    "chip_type": "Apple M4 Pro",
+    "physical_memory": "48 GB",
+    "number_processors": "proc 14:10:4:0"
   },
   "platform": "macOS-26.3.1-arm64-arm-64bit-Mach-O",
-  "python": "3.13.6",
-  "git_head_at_run": "ec98e8d4966c4159366a29e104abff25211e2d51",
+  "python": "3.15.0",
+  "git_head_at_run": "01eb2d9e0200a207a561265f7b27f933c138c1fa",
   "revision_source": "checkout",
-  "binary_sha256": "d5a6944b7a3148f8fe0a2d8a8f14b6b92ce95c43f942a4999a7e9ad28ad824e2",
+  "binary_sha256": "14d5ae4c53c833c7d82292d6790717ac95af7fb98625e0e4600547373a9a0358",
   "userver": "v3.2",
   "blocks": 16,
   "tokens_per_block": 512,
   "block_bytes": 262144,
   "prefetch_blocks": 8,
   "rates_mib_s": [
+    5.0,
     10.0,
     20.0
   ],
   "repeats": 1,
   "scenarios": [
     "ram",
+    "file",
     "prefetched"
   ],
   "model_recompute_ms": 458.0,

@@ -111,7 +111,7 @@ def main():
     parser.add_argument("--title", default="Mooncake / Checkpoint 2")
     parser.add_argument("--font", type=pathlib.Path, default=pathlib.Path("/System/Library/Fonts/Menlo.ttc"))
     parser.add_argument("--image", type=pathlib.Path, action="append", default=[],
-                        help="PNG relative to --cwd, shown for 7 s after the output")
+                        help="PNG shown for 7 s after the output")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
