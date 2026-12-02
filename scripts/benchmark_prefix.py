@@ -11,6 +11,7 @@ import pathlib
 import platform
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -77,11 +78,11 @@ def verify_recompute(blocks, offset, budget_seconds):
             raise RuntimeError(f"{prepared.key}: modeled recomputation produced a different block")
 
 
-def transfer_once(binary, folder, upstream, blocks, rate, scenario, mode="remote"):
+def transfer_once(binary, folder, upstream, blocks, rate, scenario, mode="remote", *, logs_dir=None):
     prefetched = PREFETCH_BLOCKS if scenario == "prefetched" else 0
     recomputed = len(blocks) - prefetched if mode == "recompute" else 0
     with paced_link(upstream, rate * MIB) as (link, wire):
-        with node(binary, folder, peers=(link,)) as receiver:
+        with node(binary, folder, peers=(link,), logs_dir=logs_dir) as receiver:
             before_fetch = time.perf_counter()
             advance_bytes = sum(fetch(receiver, b.key, b.digest, "remote") for b in blocks[:prefetched])
             advance_ms = milliseconds(before_fetch) if prefetched else 0.0
@@ -137,12 +138,12 @@ def recompute_once(blocks, rate):
     }
 
 
-def run_series(binary, args, folder, sink):
+def run_series(binary, args, folder, sink, *, logs_dir=None):
     blocks = []
     for index in range(BLOCKS):
         payload = block(index)
         blocks.append(PrefixBlock(f"prefix-{index:02}", payload, hashlib.sha256(payload).hexdigest()))
-    with node(binary, folder / "a") as source:
+    with node(binary, folder / "a", logs_dir=logs_dir) as source:
         for scenario in args.scenarios:
             for b in blocks:
                 request(source, f"/blocks/{b.key}", method="PUT", status=201, body=b.payload,
@@ -153,12 +154,12 @@ def run_series(binary, args, folder, sink):
             for rate in args.rates:
                 for repeat in range(1, args.repeats + 1):
                     rows = [transfer_once(binary, folder / f"b-{scenario}-{rate}-{repeat}",
-                                          source, blocks, rate, scenario)]
+                                          source, blocks, rate, scenario, logs_dir=logs_dir)]
                     if scenario == "ram":
                         rows.append(recompute_once(blocks, rate))
                     if scenario == "prefetched":
                         rows.append(transfer_once(binary, folder / f"b-recompute-{rate}-{repeat}",
-                                                  source, blocks, rate, scenario, mode="recompute"))
+                                                  source, blocks, rate, scenario, mode="recompute", logs_dir=logs_dir))
                     for row in rows:
                         row["repeat"] = repeat
                         print(json.dumps(row, sort_keys=True), file=sink, flush=True)
@@ -354,6 +355,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=pathlib.Path, default=ROOT / "build/cache_node")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "artifacts/checkpoints/02")
+    parser.add_argument("--node-logs", type=pathlib.Path, metavar="DIR",
+                        help="keep node output and exit status under a unique run directory inside DIR")
     parser.add_argument("--rates", nargs="+", type=float, default=[5, 10, 20], metavar="MIB_S")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
@@ -365,6 +368,8 @@ def main():
     parser.add_argument("--mlx-rate", type=float, metavar="MIB_S")
     args = parser.parse_args()
     if args.summarize:
+        if args.node_logs is not None:
+            parser.error("--node-logs requires a benchmark run")
         config_path = args.summary_config or args.summarize.with_name("config.json")
         try:
             print(summarize(args.summarize, config_path), end="")
@@ -385,18 +390,24 @@ def main():
     names = ("mlx.json",) if args.mlx_python else ("config.json", "measurements.jsonl", "summary.md")
     try:
         with publish_outputs(args.out, names) as staging, tempfile.TemporaryDirectory(prefix="mooncake-kt2-") as directory:
-            report = run(args, binary, staging, pathlib.Path(directory))
+            logs_dir = None
+            if args.node_logs is not None:
+                logs_root = args.node_logs.resolve()
+                logs_root.mkdir(parents=True, exist_ok=True)
+                logs_dir = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=logs_root))
+                print(f"Node logs: {logs_dir}", file=sys.stderr)
+            report = run(args, binary, staging, pathlib.Path(directory), logs_dir=logs_dir)
     except FileExistsError as error:
         parser.error(str(error))
     print(report, end="")
 
 
-def run(args, binary, staging, folder):
+def run(args, binary, staging, folder, *, logs_dir=None):
     if args.mlx_python:
-        with node(binary, folder / "mlx-a") as a:
+        with node(binary, folder / "mlx-a", logs_dir=logs_dir) as a:
             link = (paced_link(a, args.mlx_rate * MIB) if args.mlx_rate is not None
                     else contextlib.nullcontext((a, None)))
-            with link as (peer, wire), node(binary, folder / "mlx-b", peers=(peer,)) as b:
+            with link as (peer, wire), node(binary, folder / "mlx-b", peers=(peer,), logs_dir=logs_dir) as b:
                 outcome = subprocess.run(
                     [args.mlx_python.absolute(), ROOT / "scripts/check_mlx_prefix.py",
                      "--node-a", a, "--node-b", b, "--model", args.mlx_model],
@@ -423,7 +434,7 @@ def run(args, binary, staging, folder):
     config_path.write_text(json.dumps(metadata(args, binary), indent=2) + "\n", encoding="utf-8")
     raw = staging / "measurements.jsonl"
     with raw.open("w", encoding="utf-8") as sink:
-        run_series(binary, args, folder, sink)
+        run_series(binary, args, folder, sink, logs_dir=logs_dir)
     report = summarize(raw, config_path)
     (staging / "summary.md").write_text(report, encoding="utf-8")
     return "\n" + report

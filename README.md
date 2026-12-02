@@ -84,6 +84,22 @@ python3.13 scripts/benchmark_prefix.py --summarize artifacts/checkpoints/02/revi
 
 Для отдельного конфига используйте `--summary-config`.
 
+Чтобы сохранить диагностику узлов, в том числе при аварии посреди замера,
+добавьте `--node-logs` и используйте новый каталог результатов.
+
+```bash
+set -o pipefail
+kt2_diagnostics="$(mktemp -d)"
+python3.13 scripts/benchmark_prefix.py --out "$kt2_diagnostics/results" \
+  --node-logs "$kt2_diagnostics/nodes" 2>&1 | tee "$kt2_diagnostics/driver.log"
+```
+
+Скрипт печатает путь к уникальному подкаталогу запуска. Для каждого узла
+в нём есть `node.log` с объединёнными stdout и stderr и `status.json`.
+Поле `returncode_before_shutdown` показывает, успел ли узел завершиться
+самостоятельно. Поля `returncode` и `shutdown_action` показывают итоговый
+код и то, завершился ли процесс сам или его остановил стенд.
+
 Калибровку ограничителя на локальной HTTP-заглушке и журнал проверок можно
 сохранить в том же каталоге новой серии `$kt2_results`.
 
