@@ -1,0 +1,28 @@
+{
+  "host": {
+    "machine_name": "MacBook Pro",
+    "chip_type": "Apple M3 Pro",
+    "physical_memory": "36 GB",
+    "number_processors": "proc 12:6:6:0"
+  },
+  "platform": "macOS-26.3.1-arm64-arm-64bit-Mach-O",
+  "python": "3.13.6",
+  "git_head_at_run": "01390b97f01ac69d65f9372b65a783680c428c67",
+  "binary_sha256": "49b8d368fec625ecd865b4a362f5e7a93269e975aaddc19b6ef974f9f1821cfd",
+  "userver": "v3.2",
+  "blocks": 16,
+  "tokens_per_block": 512,
+  "block_bytes": 262144,
+  "prefetch_blocks": 8,
+  "rates_mib_s": [
+    5.0,
+    10.0,
+    20.0
+  ],
+  "repeats": 1,
+  "scenarios": [
+    "ram"
+  ],
+  "model_recompute_ms": 458.0,
+  "link": "HTTP proxy paces response payload in 16 KiB chunks; 1 sequential reader"
+}

@@ -32,6 +32,8 @@ components_manager:
         block-store:
             data-dir: $data-dir
             fs-task-processor: fs-task-processor
+            ram-limit-bytes: $ram-limit-bytes
+            ram-limit-bytes#fallback: 0
 
         http-client-core:
             fs-task-processor: fs-task-processor

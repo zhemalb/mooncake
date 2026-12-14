@@ -1,0 +1,49 @@
+{
+  "prompt": "Question: What is the capital of France?\nAnswer: The capital of France is",
+  "producer_pid": 40715,
+  "consumer_pid": 40713,
+  "prefix_tokens": 16,
+  "suffix_token_ids": [
+    314
+  ],
+  "cache_layers": 30,
+  "restored_layer_offsets": [
+    16
+  ],
+  "cache_blocks": 2,
+  "cache_bytes": 376778,
+  "cache_serialized_bytes": 376778,
+  "cache_allocated_bytes": 5898240,
+  "cache_logical_bytes": 368640,
+  "compacted_layers": 30,
+  "cache_sha256": "f9acfcd6c2cca08cbceec805620644a6f363c8f926c72f601e4e3b3e82c112c0",
+  "cold_peer_bytes": 376778,
+  "warm_peer_bytes": 0,
+  "native_prefill_ms": 9.085,
+  "receive_and_verify_ms": 46.127,
+  "restore_ms": 1.927,
+  "prefix_ready_ms": 48.055,
+  "full_prompt_next_token_id": 7042,
+  "restored_cache_next_token_id": 7042,
+  "suffix_without_cache_next_token_id": 28,
+  "next_token_text": " Paris",
+  "ok": true,
+  "model": "mlx-community/SmolLM-135M-Instruct-4bit",
+  "model_revision": "642e06afe3fab57fd6cc518637c471af0a569e1e",
+  "mlx_lm": "0.32.2",
+  "mlx": "0.32.5",
+  "git_head_at_run": "ec98e8d4966c4159366a29e104abff25211e2d51",
+  "revision_source": "checkout",
+  "host": {
+    "platform": "macOS-26.3.1-arm64-arm-64bit-Mach-O",
+    "architecture": "arm64",
+    "machine_name": "MacBook Pro",
+    "chip_type": "Apple M3 Pro",
+    "physical_memory": "36 GB"
+  },
+  "rate_mib_s": 10.0,
+  "proxy_peer_bytes": 376778,
+  "proxy_peer_requests": 2,
+  "proxy_body_ms": 36.5614159964025,
+  "proxy_ideal_body_ms": 35.932350158691406
+}

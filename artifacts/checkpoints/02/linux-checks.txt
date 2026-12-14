@@ -1,0 +1,74 @@
+Independent run from a GitHub ZIP in a Podman container
+Source revision: 9e94a070201d4846b1a986139cfd5527c6569319 (archive)
+
+Selected output from the release build, unit tests and benchmark:
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+aarch64
+g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+libboost1.83-dev:arm64	1.83.0-2.1ubuntu3.3
+-- boost: 1.83.0
+[931/940] Linking CXX executable cache_node
+[940/940] Linking CXX executable block_store_test
+test_slices_padding_and_preserves_layer_positions (test_kt2_mlx.CompactCacheTest.test_slices_padding_and_preserves_layer_positions) ... ok
+test_direct_command_rejects_unverified_bandwidth (test_kt2_mlx.DirectMlxCliTest.test_direct_command_rejects_unverified_bandwidth) ... ok
+test_benchmark_keeps_logs_and_original_error_on_node_exit (test_kt2_node_logs.NodeLogsTest.test_benchmark_keeps_logs_and_original_error_on_node_exit) ... ok
+test_stand_shutdown_is_distinct_from_unexpected_exit (test_kt2_node_logs.NodeLogsTest.test_stand_shutdown_is_distinct_from_unexpected_exit) ... ok
+test_archive_ignores_enclosing_repository (test_kt2_tools.ArchiveRevisionTest.test_archive_ignores_enclosing_repository) ... ok
+test_competing_process_cannot_publish_into_same_folder (test_kt2_tools.OutputTest.test_competing_process_cannot_publish_into_same_folder) ... ok
+test_publish_rolls_back_after_collision (test_kt2_tools.OutputTest.test_publish_rolls_back_after_collision) ... ok
+test_file_only_and_non_finite_samples (test_kt2_tools.SummaryTest.test_file_only_and_non_finite_samples) ... ok
+test_incomplete_or_duplicate_series_fails (test_kt2_tools.SummaryTest.test_incomplete_or_duplicate_series_fails) ... ok
+test_metrics_must_match_config (test_kt2_tools.SummaryTest.test_metrics_must_match_config) ... ok
+test_prefetched_summary_uses_matched_control_and_paired_total (test_kt2_tools.SummaryTest.test_prefetched_summary_uses_matched_control_and_paired_total) ... ok
+test_recompute_verifies_prepared_payload_without_generation (test_kt2_tools.SummaryTest.test_recompute_verifies_prepared_payload_without_generation) ... ok
+test_submitted_series_reproduces_its_summary (test_kt2_tools.SummaryTest.test_submitted_series_reproduces_its_summary) ... ok
+Ran 13 tests in 0.458s
+OK
+[  PASSED  ] 6 tests.
+ram          5 MiB/s #1: remote      971.0 ms, peer bytes 4,194,304, SHA-256 16/16
+ram          5 MiB/s #1: recompute   465.6 ms, peer bytes 0, SHA-256 16/16
+ram          5 MiB/s #2: remote      980.8 ms, peer bytes 4,194,304, SHA-256 16/16
+ram          5 MiB/s #2: recompute   464.5 ms, peer bytes 0, SHA-256 16/16
+ram          5 MiB/s #3: remote      977.2 ms, peer bytes 4,194,304, SHA-256 16/16
+ram          5 MiB/s #3: recompute   466.3 ms, peer bytes 0, SHA-256 16/16
+ram         10 MiB/s #1: remote      584.6 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         10 MiB/s #1: recompute   465.2 ms, peer bytes 0, SHA-256 16/16
+ram         10 MiB/s #2: remote      562.5 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         10 MiB/s #2: recompute   467.1 ms, peer bytes 0, SHA-256 16/16
+ram         10 MiB/s #3: remote      567.7 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         10 MiB/s #3: recompute   463.6 ms, peer bytes 0, SHA-256 16/16
+ram         20 MiB/s #1: remote      345.4 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         20 MiB/s #1: recompute   467.2 ms, peer bytes 0, SHA-256 16/16
+ram         20 MiB/s #2: remote      331.8 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         20 MiB/s #2: recompute   464.4 ms, peer bytes 0, SHA-256 16/16
+ram         20 MiB/s #3: remote      325.6 ms, peer bytes 4,194,304, SHA-256 16/16
+ram         20 MiB/s #3: recompute   464.2 ms, peer bytes 0, SHA-256 16/16
+file         5 MiB/s #1: remote      988.3 ms, peer bytes 4,194,304, SHA-256 16/16
+file         5 MiB/s #2: remote      989.2 ms, peer bytes 4,194,304, SHA-256 16/16
+file         5 MiB/s #3: remote      986.4 ms, peer bytes 4,194,304, SHA-256 16/16
+file        10 MiB/s #1: remote      573.2 ms, peer bytes 4,194,304, SHA-256 16/16
+file        10 MiB/s #2: remote      571.5 ms, peer bytes 4,194,304, SHA-256 16/16
+file        10 MiB/s #3: remote      605.8 ms, peer bytes 4,194,304, SHA-256 16/16
+file        20 MiB/s #1: remote      327.4 ms, peer bytes 4,194,304, SHA-256 16/16
+file        20 MiB/s #2: remote      327.6 ms, peer bytes 4,194,304, SHA-256 16/16
+file        20 MiB/s #3: remote      327.6 ms, peer bytes 4,194,304, SHA-256 16/16
+prefetched   5 MiB/s #1: remote      485.9 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched   5 MiB/s #1: recompute   270.3 ms, peer bytes 0, SHA-256 16/16
+prefetched   5 MiB/s #2: remote      497.3 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched   5 MiB/s #2: recompute   268.3 ms, peer bytes 0, SHA-256 16/16
+prefetched   5 MiB/s #3: remote      493.6 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched   5 MiB/s #3: recompute   260.2 ms, peer bytes 0, SHA-256 16/16
+prefetched  10 MiB/s #1: remote      286.7 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  10 MiB/s #1: recompute   265.9 ms, peer bytes 0, SHA-256 16/16
+prefetched  10 MiB/s #2: remote      342.4 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  10 MiB/s #2: recompute   265.0 ms, peer bytes 0, SHA-256 16/16
+prefetched  10 MiB/s #3: remote      270.2 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  10 MiB/s #3: recompute   267.0 ms, peer bytes 0, SHA-256 16/16
+prefetched  20 MiB/s #1: remote      152.0 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  20 MiB/s #1: recompute   256.5 ms, peer bytes 0, SHA-256 16/16
+prefetched  20 MiB/s #2: remote      149.2 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  20 MiB/s #2: recompute   261.2 ms, peer bytes 0, SHA-256 16/16
+prefetched  20 MiB/s #3: remote      151.4 ms, peer bytes 2,097,152, SHA-256 16/16
+prefetched  20 MiB/s #3: recompute   258.3 ms, peer bytes 0, SHA-256 16/16
+
+37 node status records: all final exit codes were 0; none exited before shutdown.

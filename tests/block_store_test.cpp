@@ -13,11 +13,26 @@ namespace blocking = userver::fs::blocking;
 
 class Fixture {
 public:
+    explicit Fixture(std::size_t ram_limit_bytes = 0)
+        : store_(dir_.GetPath(), userver::engine::current_task::GetTaskProcessor(), ram_limit_bytes) {}
+
     BlockStore& store() { return store_; }
+
+    void Put(std::string_view key, std::string payload) {
+        const auto checksum = Checksum(payload);
+        store_.Put(key, std::move(payload), checksum);
+    }
+
+    void ExpectBlock(std::string_view key, std::string_view payload, Tier tier) {
+        const auto block = store_.Get(key);
+        ASSERT_TRUE(block) << key;
+        EXPECT_EQ(block->tier, tier) << key;
+        EXPECT_EQ(block->data, payload) << key;
+    }
 
 private:
     blocking::TempDirectory dir_ = blocking::TempDirectory::Create();
-    BlockStore store_{dir_.GetPath(), userver::engine::current_task::GetTaskProcessor()};
+    BlockStore store_;
 };
 
 UTEST(BlockStore, ReadsFromRamThenFromSsd) {
@@ -66,6 +81,47 @@ UTEST(BlockStore, RejectsCorruptedSsdBlock) {
 
     blocking::RewriteFileContents(path, raw.substr(0, 10));
     EXPECT_THROW(f.store().Get("block-1"), CorruptedBlock);
+}
+
+UTEST(BlockStore, EvictsLeastRecentlyUsedBlockAfterRamHit) {
+    Fixture f{6};
+    f.Put("a", "aaa");
+    f.Put("b", "bbb");
+
+    const auto retained = f.store().Get("a");
+    ASSERT_TRUE(retained);
+    ASSERT_EQ(retained->tier, Tier::kRam);
+    f.Put("c", "ccc");
+
+    f.ExpectBlock("b", "bbb", Tier::kSsd);
+    f.ExpectBlock("a", "aaa", Tier::kRam);
+    f.ExpectBlock("c", "ccc", Tier::kRam);
+    f.Put("d", "ddd");
+    f.ExpectBlock("a", "aaa", Tier::kSsd);
+    EXPECT_EQ(retained->data, "aaa");
+}
+
+UTEST(BlockStore, AccountsForRewritesDropsAndOversizedBlocks) {
+    Fixture f{5};
+    f.Put("a", "aaa");
+    f.Put("b", "bb");
+    f.Put("a", "a");
+    f.Put("c", "cc");
+    f.ExpectBlock("b", "bb", Tier::kRam);
+    f.ExpectBlock("a", "a", Tier::kRam);
+
+    f.store().DropFromRam("c");
+    f.Put("d", "dd");
+    f.ExpectBlock("c", "cc", Tier::kSsd);
+    f.ExpectBlock("b", "bb", Tier::kRam);
+    f.ExpectBlock("a", "a", Tier::kRam);
+
+    f.Put("a", "abcdef");
+    f.Put("e", "e");
+    f.ExpectBlock("a", "abcdef", Tier::kSsd);
+    f.ExpectBlock("d", "dd", Tier::kRam);
+    f.ExpectBlock("b", "bb", Tier::kRam);
+    f.ExpectBlock("e", "e", Tier::kRam);
 }
 
 }  // namespace
